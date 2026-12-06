@@ -1,0 +1,343 @@
+"""Бизнес-логика мурабахи: коды подтверждения, статусы, договор, график, уведомления."""
+
+import calendar
+import hashlib
+import hmac
+import io
+import logging
+import os
+import re
+import secrets
+from datetime import date, timedelta
+from pathlib import Path
+
+from django.conf import settings
+from django.core.files.base import ContentFile
+from django.db import transaction
+from django.db.models import Count, Q
+from django.utils import timezone
+
+from .models import Application, Contract, Manager, MurabahaSettings, OtpCode, PaymentSchedule, StatusHistory
+
+log = logging.getLogger("murabaha")
+
+S = Application.Status
+
+# ---------- Телефон ----------
+
+
+class PhoneError(ValueError):
+    pass
+
+
+def normalize_phone(raw: str) -> str:
+    """Приводит номер к виду +996XXXXXXXXX. Принимает 0555…, 555…, +996 555 …"""
+    digits = re.sub(r"\D", "", raw or "")
+    if digits.startswith("0") and len(digits) == 10:
+        digits = "996" + digits[1:]
+    elif len(digits) == 9:
+        digits = "996" + digits
+    if not (digits.startswith("996") and len(digits) == 12):
+        raise PhoneError("Введите номер в формате +996 XXX XXX XXX")
+    return "+" + digits
+
+
+# ---------- Отправка сообщений ----------
+
+
+def send_sms(phone: str, text: str) -> None:
+    """Отправка SMS клиенту.
+
+    SMS_BACKEND=console — код печатается в консоль сервера (разработка).
+    Подключение реального провайдера (Nikita.kg, WhatsApp Business и т.п.) — здесь,
+    после выбора провайдера (вопрос 6 в ТЗ).
+    """
+    backend = os.getenv("SMS_BACKEND", "console")
+    if backend == "console":
+        log.warning("[SMS → %s] %s", phone, text)
+        print(f"[SMS → {phone}] {text}", flush=True)
+        return
+    raise NotImplementedError(f"SMS backend '{backend}' не настроен")
+
+
+def send_telegram(chat_id: str, text: str) -> None:
+    """Уведомление менеджеру в Telegram (TELEGRAM_BOT_TOKEN в .env)."""
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
+    if not token or not chat_id:
+        return
+    import json
+    import urllib.request
+
+    req = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendMessage",
+        data=json.dumps({"chat_id": chat_id, "text": text}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        urllib.request.urlopen(req, timeout=5)
+    except Exception:  # уведомление не должно ломать работу с заявкой
+        log.exception("Telegram notify failed")
+
+
+# ---------- Одноразовые коды ----------
+
+OTP_TTL = timedelta(minutes=5)
+OTP_RESEND = timedelta(seconds=60)
+OTP_PER_HOUR = 5
+OTP_MAX_ATTEMPTS = 5
+
+
+class OtpError(ValueError):
+    pass
+
+
+def _hash(phone: str, code: str) -> str:
+    return hmac.new(settings.SECRET_KEY.encode(), f"{phone}:{code}".encode(), hashlib.sha256).hexdigest()
+
+
+def issue_otp(phone: str, purpose=OtpCode.Purpose.LOGIN) -> None:
+    now = timezone.now()
+    recent = OtpCode.objects.filter(phone=phone, created_at__gte=now - timedelta(hours=1))
+    if recent.filter(purpose=purpose, created_at__gte=now - OTP_RESEND).exists():
+        raise OtpError("Код уже отправлен. Повторить можно через минуту.")
+    if recent.count() >= OTP_PER_HOUR:
+        raise OtpError("Слишком много попыток. Попробуйте через час.")
+    code = f"{secrets.randbelow(10**6):06d}"
+    OtpCode.objects.create(phone=phone, purpose=purpose, code_hash=_hash(phone, code))
+    what = "входа" if purpose == OtpCode.Purpose.LOGIN else "подтверждения договора"
+    send_sms(phone, f"LeaderAuto: код для {what} — {code}. Никому не сообщайте его.")
+
+
+def check_otp(phone: str, code: str, purpose=OtpCode.Purpose.LOGIN) -> None:
+    otp = (
+        OtpCode.objects.filter(phone=phone, purpose=purpose, used=False, created_at__gte=timezone.now() - OTP_TTL)
+        .order_by("-created_at")
+        .first()
+    )
+    if not otp:
+        raise OtpError("Код устарел. Запросите новый.")
+    if otp.attempts >= OTP_MAX_ATTEMPTS:
+        raise OtpError("Превышено число попыток. Запросите новый код.")
+    if not hmac.compare_digest(otp.code_hash, _hash(phone, (code or "").strip())):
+        otp.attempts += 1
+        otp.save(update_fields=["attempts"])
+        raise OtpError("Неверный код.")
+    otp.used = True
+    otp.save(update_fields=["used"])
+
+
+# ---------- Статусы ----------
+
+CLIENT_MESSAGES = {
+    S.ASSIGNED: "Заявка №{id} принята. Ваш менеджер: {manager}. Загрузите документы в личном кабинете.",
+    S.COLLECTING: "Заявка №{id}: нужно дозагрузить документы. Подробности в личном кабинете.",
+    S.APPROVED: "Заявка №{id} одобрена! Скоро сформируем договор.",
+    S.REJECTED: "Заявка №{id} отклонена. Менеджер свяжется с вами.",
+    S.CONTRACT: "Договор по заявке №{id} готов. Ознакомьтесь и подтвердите его в личном кабинете.",
+    S.READY: "Всё готово! Ждём вас в офисе LeaderAuto для подписания и оплаты. Заявка №{id}.",
+}
+
+
+def set_status(app: Application, status: str, by_user=None, comment: str = "", notify: bool = True) -> None:
+    old = app.status
+    if old == status:
+        return
+    app.status = status
+    app.save(update_fields=["status", "updated_at"])
+    StatusHistory.objects.create(application=app, from_status=old, to_status=status, by_user=by_user, comment=comment)
+    if not notify:
+        return
+    tpl = CLIENT_MESSAGES.get(status)
+    if tpl:
+        send_sms(app.client.phone, tpl.format(id=app.pk, manager=app.manager.full_name if app.manager else "—"))
+    if app.manager:
+        send_telegram(
+            app.manager.telegram_chat_id,
+            f"Заявка №{app.pk} ({app.client.full_name}, {app.car}): {app.get_status_display()}",
+        )
+
+
+def assign_manager(app: Application) -> None:
+    """Назначает активного менеджера с наименьшим числом открытых заявок."""
+    closed = [S.CLOSED, S.CANCELLED, S.REJECTED]
+    manager = (
+        Manager.objects.filter(is_active=True)
+        .annotate(open=Count("applications", filter=~Q(applications__status__in=closed)))
+        .order_by("open", "id")
+        .first()
+    )
+    if manager:
+        app.manager = manager
+        app.save(update_fields=["manager"])
+        set_status(app, S.ASSIGNED)
+
+
+# ---------- Документы ----------
+
+
+def missing_required_docs(app: Application):
+    from .models import RequiredDocType
+
+    have = set(
+        app.documents.exclude(status="rejected").values_list("doc_type_id", flat=True)
+    )
+    return [d for d in RequiredDocType.objects.filter(is_required=True) if d.pk not in have]
+
+
+# ---------- График и договор ----------
+
+
+def add_months(d: date, n: int) -> date:
+    m = d.month - 1 + n
+    y, m = d.year + m // 12, m % 12 + 1
+    return date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
+
+
+def build_schedule(app: Application, start: date) -> None:
+    app.schedule.all().delete()
+    if app.kind != Application.Kind.MURABAHA or not app.term_months:
+        return
+    rest = app.total - app.down_payment
+    for n in range(1, app.term_months + 1):
+        amount = app.monthly if n < app.term_months else rest - app.monthly * (app.term_months - 1)
+        PaymentSchedule.objects.create(application=app, n=n, due_date=add_months(start, n), amount=amount)
+
+
+DEFAULT_TEMPLATE = """ДОГОВОР КУПЛИ-ПРОДАЖИ АВТОМОБИЛЯ НА УСЛОВИЯХ МУРАБАХА № {number}
+
+г. Бишкек, {date}
+
+Продавец: {salon}
+Покупатель: {client}, ИНН {inn}, тел. {phone}
+
+1. Предмет договора
+Продавец продаёт, а Покупатель покупает автомобиль: {car}, VIN {vin}.
+
+2. Цена
+Себестоимость автомобиля для Продавца: ${price}.
+Наценка Продавца (фиксированная, не изменяется в течение срока договора): ${markup}.
+Итоговая цена: ${total}.
+
+3. Порядок оплаты
+Первоначальный взнос: ${down_payment}.
+Остаток ${rest} выплачивается в течение {term} мес. равными платежами по ${monthly} согласно графику (Приложение 1).
+Проценты, штрафы за просрочку в пользу Продавца и иные приращения долга не начисляются.
+
+4. Переход права собственности
+Право собственности переходит к Покупателю с момента подписания договора в офисе Продавца.
+
+5. Прочее
+Договор вступает в силу с момента подписания сторонами в офисе Продавца.
+Электронное подтверждение на сайте означает ознакомление Покупателя с условиями.
+
+ШАБЛОН. Окончательная редакция утверждается юристом / шариатским советом.
+"""
+
+
+def render_contract_text(app: Application) -> str:
+    from apps.salon.models import SalonProfile
+
+    s = MurabahaSettings.get()
+    tpl = s.contract_template.strip() or DEFAULT_TEMPLATE
+    ctx = {
+        "number": f"{app.pk:05d}",
+        "date": timezone.localdate().strftime("%d.%m.%Y"),
+        "salon": SalonProfile.get().name,
+        "client": app.client.full_name,
+        "inn": app.client.inn or "—",
+        "phone": app.client.phone,
+        "car": f"{app.car.brand} {app.car.model.name} {app.car.trim} {app.car.year}".replace("  ", " "),
+        "vin": app.car.vin or "—",
+        "price": f"{app.price:,}".replace(",", " "),
+        "markup": f"{app.markup:,}".replace(",", " "),
+        "total": f"{app.total:,}".replace(",", " "),
+        "down_payment": f"{app.down_payment:,}".replace(",", " "),
+        "rest": f"{app.total - app.down_payment:,}".replace(",", " "),
+        "term": app.term_months or "—",
+        "monthly": f"{app.monthly:,}".replace(",", " "),
+    }
+    return tpl.format_map(_SafeDict(ctx))
+
+
+class _SafeDict(dict):
+    def __missing__(self, key):
+        return "{" + key + "}"
+
+
+FONT_CANDIDATES = [
+    os.getenv("CONTRACT_FONT", ""),
+    str(Path(settings.BASE_DIR) / "assets" / "fonts" / "DejaVuSans.ttf"),
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "C:/Windows/Fonts/arial.ttf",
+]
+
+
+def _font():
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    if "ContractFont" in pdfmetrics.getRegisteredFontNames():
+        return "ContractFont"
+    for path in FONT_CANDIDATES:
+        if path and Path(path).exists():
+            pdfmetrics.registerFont(TTFont("ContractFont", path))
+            return "ContractFont"
+    raise RuntimeError("Не найден шрифт с кириллицей. Укажите CONTRACT_FONT в .env (например, DejaVuSans.ttf).")
+
+
+def render_contract_pdf(text: str, app: Application) -> bytes:
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from xml.sax.saxutils import escape
+
+    font = _font()
+    body = ParagraphStyle("b", fontName=font, fontSize=10.5, leading=15)
+    head = ParagraphStyle("h", parent=body, fontSize=13, leading=18, alignment=1, spaceAfter=8)
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=18 * mm, bottomMargin=18 * mm)
+    lines = text.splitlines()
+    story = [Paragraph(escape(lines[0]), head)] if lines else []
+    for line in lines[1:]:
+        story.append(Paragraph(escape(line), body) if line.strip() else Spacer(1, 6))
+
+    rows = list(app.schedule.all())
+    if rows:
+        story += [PageBreak(), Paragraph("Приложение 1. График платежей", head)]
+        data = [["№", "Дата", "Сумма, $"]] + [[r.n, r.due_date.strftime("%d.%m.%Y"), f"{r.amount:,}".replace(",", " ")] for r in rows]
+        t = Table(data, colWidths=[20 * mm, 50 * mm, 50 * mm])
+        t.setStyle(TableStyle([
+            ("FONT", (0, 0), (-1, -1), font, 10),
+            ("GRID", (0, 0), (-1, -1), 0.5, "#94a3b8"),
+            ("BACKGROUND", (0, 0), (-1, 0), "#e2e8f0"),
+            ("ALIGN", (2, 1), (2, -1), "RIGHT"),
+        ]))
+        story.append(t)
+    doc.build(story)
+    return buf.getvalue()
+
+
+@transaction.atomic
+def generate_contract(app: Application, by_user=None) -> Contract:
+    build_schedule(app, timezone.localdate())
+    text = render_contract_text(app)
+    contract, _ = Contract.objects.get_or_create(application=app)
+    contract.text = text
+    contract.confirmed_at = None
+    contract.confirm_ip = None
+    if contract.pdf:
+        contract.pdf.delete(save=False)
+    contract.pdf.save(f"contract_{app.pk}.pdf", ContentFile(render_contract_pdf(text, app)), save=False)
+    contract.save()
+    set_status(app, S.CONTRACT, by_user=by_user)
+    return contract
+
+
+def confirm_contract(app: Application, ip: str | None) -> None:
+    c = app.contract
+    c.confirmed_at = timezone.now()
+    c.confirm_ip = ip
+    c.save(update_fields=["confirmed_at", "confirm_ip"])
+    set_status(app, S.CONFIRMED, notify=False, comment="Подтверждено клиентом по SMS-коду")
+    set_status(app, S.READY)
