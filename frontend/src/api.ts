@@ -3,6 +3,8 @@ export type Salon = {
   logo: string | null
   cover: string | null
   verified: boolean
+  slogan: string
+  highlights: string
   about_ru: string
   about_ky: string
   address: string

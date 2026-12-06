@@ -143,7 +143,7 @@ export default function CarPage() {
           {car.price_includes && <p className="muted small">Включено: {car.price_includes}</p>}
           {salon && (
             <div className="actions-row">
-              {salon.phone && <a className="btn btn-blue" href={`tel:${salon.phone}`}><PhoneIcon /> Позвонить</a>}
+              {salon.phone && <a className="btn btn-blue" href={`tel:${salon.phone.replace(/\s/g, "")}`}><PhoneIcon /> Позвонить</a>}
               {salon.whatsapp && <a className="btn btn-green" href={waUrl(salon, msg)} target="_blank" rel="noreferrer"><WhatsAppIcon /> WhatsApp</a>}
             </div>
           )}

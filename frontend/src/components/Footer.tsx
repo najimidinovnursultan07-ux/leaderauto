@@ -20,8 +20,8 @@ export default function Footer({ salon }: { salon: Salon }) {
           {salon.about_ru && <p className="footer-about">{salon.about_ru}</p>}
           <ul>
             {salon.address && <li><PinIcon size={18} /> {salon.address}</li>}
-            {salon.phone && <li><PhoneIcon size={18} /> <a href={`tel:${salon.phone}`}>{salon.phone}</a></li>}
-            {salon.phone_extra && <li><PhoneIcon size={18} /> <a href={`tel:${salon.phone_extra}`}>{salon.phone_extra}</a></li>}
+            {salon.phone && <li><PhoneIcon size={18} /> <a href={`tel:${salon.phone.replace(/\s/g, "")}`}>{salon.phone}</a></li>}
+            {salon.phone_extra && <li><PhoneIcon size={18} /> <a href={`tel:${salon.phone_extra.replace(/\s/g, "")}`}>{salon.phone_extra}</a></li>}
             {salon.whatsapp && <li><WhatsAppIcon size={18} /> <a href={waUrl(salon)} target="_blank" rel="noreferrer">WhatsApp</a></li>}
             {salon.work_hours && <li><ClockIcon size={18} /> {salon.work_hours}</li>}
           </ul>

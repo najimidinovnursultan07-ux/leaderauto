@@ -56,6 +56,10 @@ class Command(BaseCommand):
             salon.about_ru = "LeaderAuto — автомобили из Китая под ключ: подбор, доставка, растаможка и мурабаха."
             salon.lat, salon.lng = 42.8746, 74.5698
             salon.save()
+        if not salon.phone:
+            salon.phone = "+996 559 032 222"
+            salon.whatsapp = "996559032222"
+            salon.save(update_fields=["phone", "whatsapp"])
 
         for i, (slug, title, kind, pmin, pmax, icon) in enumerate(QUICK_FILTERS):
             QuickFilter.objects.get_or_create(

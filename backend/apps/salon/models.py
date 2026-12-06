@@ -9,6 +9,11 @@ class SalonProfile(models.Model):
     logo = models.ImageField("Логотип", upload_to="salon/", blank=True)
     cover = models.ImageField("Обложка (баннер)", upload_to="salon/", blank=True)
     verified = models.BooleanField("Проверенный дилер", default=True)
+    slogan = models.CharField("Слоган", max_length=120, blank=True, default="Качество в каждой машине")
+    highlights = models.CharField(
+        "Преимущества (через запятую)", max_length=255, blank=True,
+        default="Авто из Китая под ключ, Мурабаха без процентов, Проверка перед продажей",
+    )
     about_ru = models.TextField("О салоне (RU)", blank=True)
     about_ky = models.TextField("О салоне (KG)", blank=True)
     address = models.CharField("Адрес", max_length=255, blank=True)

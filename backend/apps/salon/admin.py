@@ -7,7 +7,7 @@ from .models import QuickFilter, Reel, SalonProfile
 @admin.register(SalonProfile)
 class SalonProfileAdmin(ModelAdmin):
     fieldsets = (
-        ("Основное", {"fields": ("name", "logo", "cover", "verified")}),
+        ("Основное", {"fields": ("name", "slogan", "logo", "cover", "verified", "highlights")}),
         ("О салоне", {"fields": ("about_ru", "about_ky")}),
         ("Контакты", {"fields": ("phone", "phone_extra", "whatsapp", "whatsapp_text", "telegram", "instagram", "work_hours")}),
         ("Адрес и карта", {"fields": ("address", "lat", "lng", "gis_url")}),
