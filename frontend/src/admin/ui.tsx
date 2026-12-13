@@ -192,6 +192,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   return (
     <UiCtx.Provider value={{ toast, confirm }}>
       {children}
+      <div className="a-ui">
       <div className="a-toasts" aria-live="polite">
         {toasts.map((t) => <div key={t.id} className={`a-toast ${t.tone}`}><Icon name={t.tone === 'ok' ? 'check' : 'alert'} size={18} />{t.text}</div>)}
       </div>
@@ -203,6 +204,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
           <div className="a-confirm-text">{ask.text}</div>
         </Modal>
       )}
+      </div>
     </UiCtx.Provider>
   )
 }

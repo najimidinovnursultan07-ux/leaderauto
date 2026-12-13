@@ -1,6 +1,6 @@
 /* ===== Панель управления Leader Auto: чёрно-золотая боковая панель, светлое рабочее поле ===== */
 
-.adm, .a-login, .adm-center {
+.adm, .a-login, .adm-center, .a-ui {
   --a-bg: #f5f3ef;
   --a-card: #fff;
   --a-ink: #16161a;
@@ -21,6 +21,8 @@
   font-size: 14px;
 }
 .adm-center { min-height: 100vh; display: grid; place-items: center; }
+/* Уведомления и окна подтверждения рисуются вне .adm — берут те же цвета и шрифт */
+.a-ui { display: contents; }
 .adm button:disabled { cursor: not-allowed; opacity: .5; }
 .adm input, .adm select, .adm textarea, .a-login input {
   font: inherit; color: inherit; width: 100%; padding: 10px 12px; border: 1px solid var(--a-line); border-radius: 10px;
