@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { Salon } from '../api'
 import { useToken } from '../auth'
@@ -44,7 +44,7 @@ const CopyIcon = () => (
   </svg>
 )
 
-export default function SalonHeader({ salon }: { salon: Salon }) {
+export default function SalonHeader({ salon, stories }: { salon: Salon; stories?: ReactNode }) {
   const token = useToken()
   const [copied, setCopied] = useState(false)
   const [logoFailed, setLogoFailed] = useState(false)
@@ -96,6 +96,7 @@ export default function SalonHeader({ salon }: { salon: Salon }) {
                   {highlights.map((h) => <li key={h}>{h}</li>)}
                 </ul>
               )}
+              {stories}
             </div>
 
             <div className="profile-actions">
