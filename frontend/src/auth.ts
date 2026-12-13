@@ -61,6 +61,7 @@ export type AppListItem = {
   id: number
   car_title: string
   car_slug: string
+  car_photo: string | null
   kind: 'murabaha' | 'cash'
   kind_label: string
   status: string

@@ -43,6 +43,7 @@ def client_of(request) -> Client:
 class OtpSendView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [OtpThrottle]
+    authentication_classes = []  # публичный шаг входа: чужая сессия (Django-админка) не должна требовать CSRF
 
     def post(self, request):
         try:
@@ -56,6 +57,7 @@ class OtpSendView(APIView):
 class OtpVerifyView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [OtpThrottle]
+    authentication_classes = []  # публичный шаг входа: чужая сессия (Django-админка) не должна требовать CSRF
 
     def post(self, request):
         try:
@@ -140,14 +142,19 @@ class ApplicationListSerializer(serializers.ModelSerializer):
     car_slug = serializers.CharField(source="car.slug")
     status_label = serializers.CharField(source="get_status_display")
     kind_label = serializers.CharField(source="get_kind_display")
+    car_photo = serializers.SerializerMethodField()
 
     class Meta:
         model = Application
-        fields = ("id", "car_title", "car_slug", "kind", "kind_label", "status", "status_label", "total", "monthly",
-                  "term_months", "created_at")
+        fields = ("id", "car_title", "car_slug", "car_photo", "kind", "kind_label", "status", "status_label", "total",
+                  "monthly", "term_months", "created_at")
 
     def get_car_title(self, obj):
         return f"{obj.car.brand.name} {obj.car.model.name} {obj.car.year}"
+
+    def get_car_photo(self, obj):
+        photo = next(iter(obj.car.photos.all()), None)
+        return photo.image.url if photo and photo.image else None
 
 
 class ApplicationDetailSerializer(ApplicationListSerializer):
@@ -227,7 +234,7 @@ class CreateApplicationSerializer(serializers.Serializer):
 class ApplicationsView(APIView):
     def get(self, request):
         client = Client.objects.filter(user=request.user).first()
-        qs = client.applications.select_related("car__brand", "car__model") if client else []
+        qs = client.applications.select_related("car__brand", "car__model").prefetch_related("car__photos") if client else []
         return Response(ApplicationListSerializer(qs, many=True).data)
 
     def post(self, request):
