@@ -24,17 +24,17 @@ function plural(n: number, one: string, few: string, many: string) {
 }
 
 const CarIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="M5 17h14M5 17a2 2 0 1 1-4 0v-4l2.5-6A2 2 0 0 1 5.4 6h13.2a2 2 0 0 1 1.9 1l2.5 6v4a2 2 0 1 1-4 0" /><path d="M3 13h18" /><circle cx="7" cy="17" r="2" /><circle cx="17" cy="17" r="2" />
   </svg>
 )
 const TagIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z" /><circle cx="7.5" cy="7.5" r="1.5" />
   </svg>
 )
 const SparkIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8" />
   </svg>
 )
@@ -89,13 +89,17 @@ export default function SalonHeader({ salon }: { salon: Salon }) {
               <ul className="profile-meta">
                 {salon.address && <li><PinIcon size={16} /> {salon.address}</li>}
                 {salon.work_hours && <li><ClockIcon size={16} /> {salon.work_hours}</li>}
-                <li className="rating">Пока нет отзывов</li>
               </ul>
               {highlights.length > 0 && (
                 <ul className="profile-highlights">
                   {highlights.map((h) => <li key={h}>{h}</li>)}
                 </ul>
               )}
+              <div className="profile-stats">
+                <a href="#catalog"><CarIcon /><b>{cars_total}</b> в наличии</a>
+                <a href="#catalog"><TagIcon /><b>{brands_total}</b> {plural(brands_total, 'марка', 'марки', 'марок')}</a>
+                {new_total > 0 && <a href="#catalog"><SparkIcon /><b>{new_total}</b> {plural(new_total, 'новое авто', 'новых авто', 'новых авто')}</a>}
+              </div>
             </div>
 
             <div className="profile-actions">
@@ -113,19 +117,6 @@ export default function SalonHeader({ salon }: { salon: Salon }) {
             </div>
           </div>
 
-          <div className="profile-bottom">
-            <div className="stats">
-              <a href="#catalog" className="stat"><span className="stat-ico"><CarIcon /></span><b>{cars_total}</b><span>{plural(cars_total, 'автомобиль', 'автомобиля', 'автомобилей')} в наличии</span></a>
-              <a href="#catalog" className="stat"><span className="stat-ico"><TagIcon /></span><b>{brands_total}</b><span>{plural(brands_total, 'марка', 'марки', 'марок')}</span></a>
-              <a href="#catalog" className="stat"><span className="stat-ico"><SparkIcon /></span><b>{new_total}</b><span>новых авто</span></a>
-            </div>
-            {salon.about_ru && (
-              <div className="about">
-                <h3>О салоне</h3>
-                <p>{salon.about_ru}</p>
-              </div>
-            )}
-          </div>
         </div>
       </div>
     </header>

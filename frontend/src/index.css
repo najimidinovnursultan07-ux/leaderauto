@@ -398,3 +398,15 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
   .profile-highlights { gap: 6px; margin-top: 12px; }
   .profile-highlights li { font-size: 12px; padding: 5px 9px; }
 }
+
+/* Строка статистики вместо плиток */
+.profile-main { padding-bottom: 0; border-bottom: 0; }
+.profile-stats { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 16px; padding-top: 14px; border-top: 1px dashed #ece6d8; }
+.profile-stats a { display: inline-flex; align-items: center; gap: 7px; color: #475569; font-size: 14px; font-weight: 600; transition: color .15s; }
+.profile-stats a:hover { color: var(--ink); }
+.profile-stats svg { color: var(--gold-dark); }
+.profile-stats b { color: var(--ink); font-size: 16px; font-weight: 800; }
+@media (max-width: 760px) {
+  .profile-stats { justify-content: center; gap: 6px 16px; margin-top: 12px; padding-top: 12px; }
+  .profile-stats a { font-size: 13px; }
+}
