@@ -30,10 +30,16 @@ class SalonView(APIView):
 class ReelSerializer(serializers.ModelSerializer):
     src = serializers.SerializerMethodField()
     car_slug = serializers.CharField(source="car.slug", default=None)
+    car_title = serializers.SerializerMethodField()
+    car_price = serializers.IntegerField(source="car.price_usd", default=None)
 
     class Meta:
         model = Reel
-        fields = ("id", "title", "source_type", "src", "poster", "sound_default_on", "car_slug")
+        fields = ("id", "title", "source_type", "src", "poster", "sound_default_on", "car_slug", "car_title", "car_price")
+
+    def get_car_title(self, obj):
+        c = obj.car
+        return f"{c.brand.name} {c.model.name} {c.year}" if c else None
 
     def get_src(self, obj):
         if obj.file:
@@ -45,7 +51,7 @@ class ReelListView(generics.ListAPIView):
     permission_classes = [AllowAny]
     serializer_class = ReelSerializer
     pagination_class = None
-    queryset = Reel.objects.filter(is_active=True).select_related("car")[:4]
+    queryset = Reel.objects.filter(is_active=True).select_related("car__brand", "car__model")[:12]
 
 
 class QuickFilterSerializer(serializers.ModelSerializer):

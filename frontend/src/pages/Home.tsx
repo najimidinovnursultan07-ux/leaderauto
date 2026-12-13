@@ -4,7 +4,7 @@ import { api, type QuickFilter, type Reel, type Salon } from '../api'
 import Catalog from '../components/Catalog'
 import Footer from '../components/Footer'
 import QuickFilters from '../components/QuickFilters'
-import Reels, { ReelStories, ReelViewer } from '../components/Reels'
+import Reels, { ReelViewer } from '../components/Reels'
 import SalonHeader from '../components/SalonHeader'
 
 export default function Home() {
@@ -35,7 +35,7 @@ export default function Home() {
 
   return (
     <>
-      <SalonHeader salon={salon} stories={<ReelStories reels={reels} onOpen={setViewer} />} />
+      <SalonHeader salon={salon} />
       <main>
         <Reels reels={reels} onOpen={setViewer} />
         <QuickFilters filters={quickFilters} active={quick} onSelect={selectQuick} />

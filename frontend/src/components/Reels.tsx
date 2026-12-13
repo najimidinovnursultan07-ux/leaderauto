@@ -35,66 +35,56 @@ function ReelPlayer({ reel, muted, active }: { reel: Reel; muted: boolean; activ
   return <video ref={ref} src={reel.src} poster={reel.poster ?? undefined} loop playsInline muted preload="metadata" />
 }
 
-/** Маленькое превью для кружка: постер, кадр YouTube или беззвучное видео. */
-function ReelThumb({ reel }: { reel: Reel }) {
-  if (reel.poster) return <img src={reel.poster} alt="" />
-  if (reel.source_type === 'youtube') return <img src={`https://i.ytimg.com/vi/${youtubeId(reel.src)}/oardefault.jpg`} alt="" />
-  if (reel.source_type === 'instagram') return <span className="story-ig">▶</span>
-  return <video src={`${reel.src}#t=0.5`} muted playsInline autoPlay loop preload="metadata" />
-}
+const usd = (n: number) => '$' + n.toLocaleString('ru-RU')
 
-/** Кружки «историй» в карточке салона — видны сразу, без прокрутки. */
-export function ReelStories({ reels, onOpen }: { reels: Reel[]; onOpen: (i: number) => void }) {
-  if (!reels.length) return null
-  return (
-    <div className="stories" aria-label="Видео из салона">
-      {reels.map((r, i) => (
-        <button key={r.id} className="story" onClick={() => onOpen(i)}>
-          <span className="story-ring"><span className="story-img"><ReelThumb reel={r} /></span><span className="story-play">▶</span></span>
-          <span className="story-label">{r.title || 'Видео'}</span>
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/** Лента роликов на странице: играют без звука, пока видны. */
+/** Лента вертикальных роликов под карточкой салона: играют без звука, пока видны. */
 export default function Reels({ reels, onOpen }: { reels: Reel[]; onOpen: (i: number) => void }) {
   const [visible, setVisible] = useState(false)
-  const [soundId, setSoundId] = useState<number | null>(null)
+  const [edge, setEdge] = useState({ start: true, end: false })
   const sectionRef = useRef<HTMLElement>(null)
+  const trackRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const el = sectionRef.current
     if (!el) return
-    const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { threshold: 0.25 })
+    const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { threshold: 0.2 })
     io.observe(el)
     return () => io.disconnect()
   }, [reels.length])
 
+  const onScroll = () => {
+    const t = trackRef.current
+    if (t) setEdge({ start: t.scrollLeft < 8, end: t.scrollLeft + t.clientWidth > t.scrollWidth - 8 })
+  }
+  useEffect(onScroll, [reels.length])
+  const scrollBy = (dir: number) => trackRef.current?.scrollBy({ left: dir * trackRef.current.clientWidth * 0.8, behavior: 'smooth' })
+
   if (!reels.length) return null
 
   return (
-    <section className="container section reels-section" ref={sectionRef} id="video">
+    <section className="container reels-section" ref={sectionRef} id="video">
       <div className="reels-head">
-        <h2 className="section-title">Видео из салона</h2>
-        <button className="reels-all" onClick={() => onOpen(0)}>Смотреть на весь экран →</button>
+        <h2>Видео из салона <span>{reels.length}</span></h2>
+        {!(edge.start && edge.end) && <div className="reels-nav">
+          <button onClick={() => scrollBy(-1)} disabled={edge.start} aria-label="Назад">‹</button>
+          <button onClick={() => scrollBy(1)} disabled={edge.end} aria-label="Вперёд">›</button>
+        </div>}
       </div>
-      <div className="reels">
+      <div className="reels" ref={trackRef} onScroll={onScroll}>
         {reels.map((r, i) => (
-          <div key={r.id} className="reel" onClick={() => onOpen(i)}>
-            <ReelPlayer reel={r} muted={soundId !== r.id} active={visible} />
-            {r.source_type !== 'instagram' && (
-              <button
-                className="reel-sound"
-                aria-label={soundId === r.id ? 'Выключить звук' : 'Включить звук'}
-                onClick={(e) => { e.stopPropagation(); setSoundId((c) => (c === r.id ? null : r.id)) }}
-              >
-                {soundId === r.id ? <SoundOn size={18} /> : <SoundOff size={18} />}
-              </button>
-            )}
-            {r.title && <div className="reel-caption">{r.title}</div>}
-          </div>
+          <article key={r.id} className="reel" onClick={() => onOpen(i)}>
+            <ReelPlayer reel={r} muted active={visible} />
+            <span className="reel-play" aria-hidden>▶</span>
+            <div className="reel-overlay">
+              {r.title && <p className="reel-title">{r.title}</p>}
+              {r.car_slug && (
+                <Link to={`/cars/${r.car_slug}`} className="reel-car-chip" onClick={(e) => e.stopPropagation()}>
+                  <span><b>{r.car_title}</b>{r.car_price ? <small>{usd(r.car_price)}</small> : null}</span>
+                  <i>›</i>
+                </Link>
+              )}
+            </div>
+          </article>
         ))}
       </div>
     </section>
@@ -156,8 +146,15 @@ function ViewerSlide(props: { reel: Reel; startHere: boolean; muted: boolean; on
           {muted ? <SoundOff size={22} /> : <SoundOn size={22} />}
         </button>
       )}
-      {reel.title && <div className="reel-slide-title">{reel.title}</div>}
-      {reel.car_slug && <Link className="btn btn-gold reel-car" to={`/cars/${reel.car_slug}`}>Смотреть авто</Link>}
+      <div className="reel-slide-bottom">
+        {reel.title && <p className="reel-slide-title">{reel.title}</p>}
+        {reel.car_slug && (
+          <Link className="reel-car-chip big" to={`/cars/${reel.car_slug}`}>
+            <span><b>{reel.car_title}</b>{reel.car_price ? <small>{usd(reel.car_price)}</small> : null}</span>
+            <i>Смотреть ›</i>
+          </Link>
+        )}
+      </div>
     </div>
   )
 }

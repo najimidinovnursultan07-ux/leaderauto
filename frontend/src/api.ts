@@ -29,6 +29,8 @@ export type Reel = {
   poster: string | null
   sound_default_on: boolean
   car_slug: string | null
+  car_title: string | null
+  car_price: number | null
 }
 
 export type QuickFilter = {
