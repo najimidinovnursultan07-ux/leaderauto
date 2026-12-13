@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { can, useMe } from '../AdminApp'
-import { d, dt, openFile, panel, useLoad, usd } from '../lib'
+import { d, dt, openFile, panel, useLoad, usd, usePrivateFileUrl } from '../lib'
 import { Badge, Card, Empty, Field, Icon, Modal, PageHead, Spinner, useUi } from '../ui'
 import type { AppRow } from './Applications'
 
@@ -123,7 +123,7 @@ export default function ApplicationView() {
 
       <div className="a-grid-detail">
         <div className="a-stack">
-          {a.kind === 'murabaha' && (
+          {(a.kind === 'murabaha' || a.documents.length > 0) && (
             <Card title={`Документы ${a.documents.length ? `· принято ${accepted} из ${a.documents.length}` : ''}`} pad={false}>
               {a.missing.length > 0 && (
                 <div className="a-missing"><Icon name="alert" size={16} /> Не хватает: {a.missing.join(', ')}</div>
@@ -133,7 +133,7 @@ export default function ApplicationView() {
                   {a.documents.map((doc) => (
                     <li key={doc.id} className={`a-doc st-${doc.status}`}>
                       <button className="a-doc-file" onClick={() => openFile(doc.file_path)} title="Открыть файл">
-                        <Icon name="file" size={22} />
+                        <DocPreview doc={doc} />
                         <span><b>{doc.doc_type_name}</b><small>{doc.filename} · {dt(doc.uploaded_at)}</small></span>
                         <Icon name="external" size={16} />
                       </button>
@@ -246,4 +246,13 @@ export default function ApplicationView() {
       )}
     </>
   )
+}
+
+const IMAGE_RE = /\.(jpe?g|png|webp|gif)$/i
+
+/** Миниатюра фото документа; для PDF и HEIC — значок файла. */
+function DocPreview({ doc }: { doc: Doc }) {
+  const url = usePrivateFileUrl(IMAGE_RE.test(doc.filename) ? doc.file_path : null)
+  if (url) return <img className="a-doc-thumb" src={url} alt="" />
+  return <span className="a-doc-thumb icon"><Icon name="file" size={22} /></span>
 }

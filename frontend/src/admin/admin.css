@@ -418,3 +418,6 @@ a.a-list-row:hover { background: #faf8f4; }
   .a-photo-tools { opacity: 1; }
   .a-toasts { left: 12px; right: 12px; }
 }
+.a-doc-thumb { width: 64px; height: 64px; border-radius: 12px; object-fit: cover; flex: none; background: var(--a-bg, #f4f1ea); border: 1px solid var(--a-line); }
+.a-doc-thumb.icon { display: grid; place-items: center; color: var(--a-gold-d); }
+.a-doc-file:hover .a-doc-thumb { border-color: var(--a-gold-d); }

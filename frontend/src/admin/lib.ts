@@ -58,6 +58,22 @@ export async function openFile(apiPath: string) {
   else window.location.href = url
 }
 
+/** Закрытый файл как blob-ссылка (для превью картинок). Освобождается при размонтировании. */
+export function usePrivateFileUrl(apiPath: string | null) {
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!apiPath) return
+    let objectUrl: string | null = null
+    let alive = true
+    fetch(`/api/${apiPath}`, { headers: { Authorization: `Token ${getStaffToken()}` } })
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((b) => { if (b && alive) { objectUrl = URL.createObjectURL(b); setUrl(objectUrl) } })
+      .catch(() => {})
+    return () => { alive = false; if (objectUrl) URL.revokeObjectURL(objectUrl) }
+  }, [apiPath])
+  return url
+}
+
 /** Загрузка данных с флагом и перезагрузкой. */
 export function useLoad<T>(path: string | null) {
   const [data, setData] = useState<T | null>(null)
