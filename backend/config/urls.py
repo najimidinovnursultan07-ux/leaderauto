@@ -33,6 +33,8 @@ api = [
     # Приватные файлы (владелец или сотрудник с доступом)
     path("files/document/<int:doc_id>/", c.DocumentFileView.as_view(), name="private-document"),
     path("files/contract/<int:pk>/", c.ContractFileView.as_view(), name="private-contract"),
+    # Панель управления для сотрудников
+    path("panel/", include("apps.panel.urls")),
 ]
 
 urlpatterns = [

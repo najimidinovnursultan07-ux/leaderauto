@@ -15,7 +15,6 @@ export default function QuickFilters({ filters, active, onSelect }: Props) {
             aria-pressed={active === f.slug}
             onClick={() => onSelect(active === f.slug ? null : f.slug)}
           >
-            {f.icon && <span className="qf-icon">{f.icon}</span>}
             <span className="qf-title">{f.title}</span>
             <span className="qf-count">{f.count} авто</span>
           </button>

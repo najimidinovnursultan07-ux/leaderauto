@@ -34,6 +34,7 @@ class QuickFilterAdmin(ModelAdmin):
     list_display = ("title", "kind", "price_min", "price_max", "is_active", "order")
     list_editable = ("is_active", "order")
     prepopulated_fields = {"slug": ("title",)}
+    exclude = ("icon",)
 
 
 # Пользователи и роли в стиле Unfold

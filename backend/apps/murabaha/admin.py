@@ -153,59 +153,31 @@ class ApplicationAdmin(ModelAdmin):
     def _back(self, object_id):
         return redirect(reverse("admin:murabaha_application_change", args=[object_id]))
 
+    def _run(self, request, object_id, fn, ok):
+        app = self._get(request, object_id)
+        try:
+            fn(app, by_user=request.user)
+            messages.success(request, ok)
+        except svc.ActionError as e:
+            messages.error(request, str(e))
+        return self._back(object_id)
+
     @action(description="Одобрить", icon="check_circle")
     def approve(self, request, object_id):
-        app = self._get(request, object_id)
-        if app.status != S.REVIEW:
-            messages.error(request, "Одобрить можно заявку в статусе «На проверке».")
-        elif app.documents.exclude(status=ApplicationDocument.Status.ACCEPTED).exists() or svc.missing_required_docs(app):
-            messages.error(request, "Сначала примите все документы (статус «Принят») и сохраните.")
-        else:
-            svc.set_status(app, S.APPROVED, by_user=request.user)
-            messages.success(request, "Заявка одобрена.")
-        return self._back(object_id)
+        return self._run(request, object_id, svc.approve, "Заявка одобрена.")
 
     @action(description="Запросить документы", icon="upload_file")
     def request_docs(self, request, object_id):
-        app = self._get(request, object_id)
-        if app.status in (S.NEW, S.ASSIGNED, S.REVIEW):
-            svc.set_status(app, S.COLLECTING, by_user=request.user)
-            messages.success(request, "Клиенту отправлено уведомление о документах.")
-        else:
-            messages.error(request, "На этом этапе нельзя.")
-        return self._back(object_id)
+        return self._run(request, object_id, svc.request_docs, "Клиенту отправлено уведомление о документах.")
 
     @action(description="Отклонить", icon="block")
     def reject(self, request, object_id):
-        app = self._get(request, object_id)
-        if app.status in (S.CONFIRMED, S.READY, S.CLOSED, S.CANCELLED, S.REJECTED):
-            messages.error(request, "На этом этапе отклонить нельзя.")
-        else:
-            svc.set_status(app, S.REJECTED, by_user=request.user)
-            messages.success(request, "Заявка отклонена, клиент уведомлён.")
-        return self._back(object_id)
+        return self._run(request, object_id, svc.reject, "Заявка отклонена, клиент уведомлён.")
 
     @action(description="Сформировать договор", icon="description")
     def generate_contract(self, request, object_id):
-        app = self._get(request, object_id)
-        if app.status not in (S.APPROVED, S.CONTRACT):
-            messages.error(request, "Договор формируется после одобрения заявки.")
-        else:
-            try:
-                svc.generate_contract(app, by_user=request.user)
-                messages.success(request, "Договор и график сформированы. Клиент получил уведомление.")
-            except RuntimeError as e:
-                messages.error(request, str(e))
-        return self._back(object_id)
+        return self._run(request, object_id, svc.make_contract, "Договор и график сформированы. Клиент получил уведомление.")
 
     @action(description="Оплачено в офисе — закрыть", icon="paid")
     def mark_closed(self, request, object_id):
-        app = self._get(request, object_id)
-        if app.status != S.READY:
-            messages.error(request, "Закрыть можно заявку в статусе «Готово к оплате».")
-        else:
-            svc.set_status(app, S.CLOSED, by_user=request.user, comment="Оплата получена в офисе")
-            app.car.status = app.car.Status.SOLD
-            app.car.save(update_fields=["status"])
-            messages.success(request, "Заявка закрыта, автомобиль отмечен как проданный.")
-        return self._back(object_id)
+        return self._run(request, object_id, svc.close_paid, "Заявка закрыта, автомобиль отмечен как проданный.")

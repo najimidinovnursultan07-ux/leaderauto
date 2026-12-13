@@ -12,7 +12,7 @@ from apps.murabaha.models import MurabahaSettings, RequiredDocType
 from apps.salon.models import QuickFilter, SalonProfile
 
 QUICK_FILTERS = [
-    ("taxi", "Для такси", "taxi", None, None, "🚕"),
+    ("taxi", "Для такси", "taxi", None, None, ""),
     ("from-10k", "от $10 000", "price", 10000, 20000, ""),
     ("from-20k", "от $20 000", "price", 20000, 30000, ""),
     ("from-30k", "от $30 000", "price", 30000, None, ""),

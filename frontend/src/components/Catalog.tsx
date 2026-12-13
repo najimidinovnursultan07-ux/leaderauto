@@ -16,7 +16,7 @@ export function CarCardView({ car }: { car: CarCard }) {
       <div className="car-photo">
         {photo ? <img src={photo} alt={car.title} loading="lazy" /> : <div className="car-photo-empty">{car.brand}</div>}
         <span className={`status status-${car.status}`}>{car.status_label}</span>
-        {car.is_taxi && <span className="taxi-tag">🚕 Такси</span>}
+        {car.is_taxi && <span className="taxi-tag">Такси</span>}
       </div>
       <div className="car-body">
         <h3>{car.title} <span className="muted">{car.trim}</span></h3>

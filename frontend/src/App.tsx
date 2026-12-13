@@ -1,9 +1,13 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import CarPage from './pages/CarPage'
 import Apply from './pages/Apply'
 import { CabinetDetail, CabinetList } from './pages/Cabinet'
 import Home from './pages/Home'
 import Login from './pages/Login'
+
+// Панель управления грузится отдельно — посетителям сайта она не нужна
+const AdminApp = lazy(() => import('./admin/AdminApp'))
 
 export default function App() {
   return (
@@ -15,6 +19,7 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/cabinet" element={<CabinetList />} />
         <Route path="/cabinet/:id" element={<CabinetDetail />} />
+        <Route path="/admin/*" element={<Suspense fallback={null}><AdminApp /></Suspense>} />
       </Routes>
     </BrowserRouter>
   )

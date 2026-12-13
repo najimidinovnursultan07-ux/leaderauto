@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "apps.salon",
     "apps.cars",
     "apps.murabaha",
+    "apps.panel",
 ]
 
 MIDDLEWARE = [

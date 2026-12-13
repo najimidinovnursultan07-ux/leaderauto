@@ -47,6 +47,9 @@ const CopyIcon = () => (
 export default function SalonHeader({ salon }: { salon: Salon }) {
   const token = useToken()
   const [copied, setCopied] = useState(false)
+  const [logoFailed, setLogoFailed] = useState(false)
+  // Логотип из админки; если не загружен — файл public/logo.png
+  const logoSrc = logoFailed ? null : salon.logo || '/logo.png'
   const { cars_total, brands_total, new_total } = salon.stats
   const highlights = salon.highlights.split(',').map((s) => s.trim()).filter(Boolean)
   const initials = salon.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
@@ -74,7 +77,7 @@ export default function SalonHeader({ salon }: { salon: Salon }) {
         <div className="profile-card">
           <div className="profile-main">
             <div className="profile-logo">
-              {salon.logo ? <img src={salon.logo} alt={salon.name} /> : <span>{initials}</span>}
+              {logoSrc ? <img src={logoSrc} alt={salon.name} onError={() => setLogoFailed(true)} /> : <span>{initials}</span>}
             </div>
 
             <div className="profile-info">
@@ -86,7 +89,7 @@ export default function SalonHeader({ salon }: { salon: Salon }) {
               <ul className="profile-meta">
                 {salon.address && <li><PinIcon size={16} /> {salon.address}</li>}
                 {salon.work_hours && <li><ClockIcon size={16} /> {salon.work_hours}</li>}
-                <li className="rating">★ Пока нет отзывов</li>
+                <li className="rating">Пока нет отзывов</li>
               </ul>
               {highlights.length > 0 && (
                 <ul className="profile-highlights">

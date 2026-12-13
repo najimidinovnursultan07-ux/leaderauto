@@ -341,3 +341,65 @@ def confirm_contract(app: Application, ip: str | None) -> None:
     c.save(update_fields=["confirmed_at", "confirm_ip"])
     set_status(app, S.CONFIRMED, notify=False, comment="Подтверждено клиентом по SMS-коду")
     set_status(app, S.READY)
+
+
+# ---------- Действия менеджера (общие для админки на сайте и Django-админки) ----------
+
+
+class ActionError(ValueError):
+    pass
+
+
+def approve(app: Application, by_user=None) -> None:
+    from .models import ApplicationDocument
+
+    if app.status != S.REVIEW:
+        raise ActionError("Одобрить можно заявку в статусе «На проверке».")
+    if app.documents.exclude(status=ApplicationDocument.Status.ACCEPTED).exists() or missing_required_docs(app):
+        raise ActionError("Сначала примите все документы.")
+    set_status(app, S.APPROVED, by_user=by_user)
+
+
+def request_docs(app: Application, by_user=None, comment: str = "") -> None:
+    if app.status not in (S.NEW, S.ASSIGNED, S.REVIEW):
+        raise ActionError("На этом этапе запросить документы нельзя.")
+    set_status(app, S.COLLECTING, by_user=by_user, comment=comment)
+
+
+def reject(app: Application, by_user=None, comment: str = "") -> None:
+    if app.status in (S.CONFIRMED, S.READY, S.CLOSED, S.CANCELLED, S.REJECTED):
+        raise ActionError("На этом этапе отклонить нельзя.")
+    set_status(app, S.REJECTED, by_user=by_user, comment=comment)
+
+
+def make_contract(app: Application, by_user=None):
+    if app.status not in (S.APPROVED, S.CONTRACT):
+        raise ActionError("Договор формируется после одобрения заявки.")
+    try:
+        return generate_contract(app, by_user=by_user)
+    except RuntimeError as e:
+        raise ActionError(str(e)) from e
+
+
+def close_paid(app: Application, by_user=None) -> None:
+    if app.status != S.READY:
+        raise ActionError("Закрыть можно заявку в статусе «Готово к оплате».")
+    set_status(app, S.CLOSED, by_user=by_user, comment="Оплата получена в офисе")
+    app.car.status = app.car.Status.SOLD
+    app.car.save(update_fields=["status"])
+
+
+def review_document(doc, status: str, comment: str = "", by_user=None) -> None:
+    """Принять/отклонить документ. Отклонение во время проверки возвращает заявку клиенту."""
+    from .models import ApplicationDocument
+
+    if status not in ApplicationDocument.Status.values:
+        raise ActionError("Неизвестный статус документа.")
+    if status == ApplicationDocument.Status.REJECTED and not comment.strip():
+        raise ActionError("Укажите причину отклонения — клиент её увидит.")
+    doc.status = status
+    doc.comment = comment.strip()
+    doc.save(update_fields=["status", "comment"])
+    app = doc.application
+    if status == ApplicationDocument.Status.REJECTED and app.status == S.REVIEW:
+        set_status(app, S.COLLECTING, by_user=by_user, comment=f"Отклонён: {doc.doc_type.name} — {doc.comment}")

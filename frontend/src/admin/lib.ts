@@ -1,0 +1,103 @@
+import { useEffect, useState, useSyncExternalStore } from 'react'
+
+const KEY = 'la_staff_token'
+const listeners = new Set<() => void>()
+
+export const getStaffToken = () => localStorage.getItem(KEY)
+export function setStaffToken(t: string | null) {
+  if (t) localStorage.setItem(KEY, t)
+  else localStorage.removeItem(KEY)
+  listeners.forEach((l) => l())
+}
+export function useStaffToken() {
+  return useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb) }, getStaffToken)
+}
+
+export class PanelError extends Error {
+  status: number
+  fields: Record<string, string>
+  constructor(status: number, data: Record<string, unknown>) {
+    const fields: Record<string, string> = {}
+    for (const [k, v] of Object.entries(data)) {
+      if (k === 'detail') continue
+      const text = Array.isArray(v) ? v.filter((x) => typeof x === 'string').join(' ') : typeof v === 'string' ? v : ''
+      if (text) fields[k] = text
+    }
+    super(typeof data.detail === 'string' ? data.detail : Object.values(fields)[0] || (status === 403 ? 'Недостаточно прав.' : 'Не удалось сохранить. Проверьте поля.'))
+    this.status = status
+    this.fields = fields
+  }
+}
+
+type Opts = { method?: string; body?: unknown }
+
+/** Запрос к /api/panel/… с токеном сотрудника. body — объект (JSON) или FormData. */
+export async function panel<T = unknown>(path: string, opts: Opts = {}): Promise<T> {
+  const headers: Record<string, string> = {}
+  const t = getStaffToken()
+  if (t) headers.Authorization = `Token ${t}`
+  let body: BodyInit | undefined
+  if (opts.body instanceof FormData) body = opts.body
+  else if (opts.body !== undefined) { body = JSON.stringify(opts.body); headers['Content-Type'] = 'application/json' }
+  const url = path.startsWith('/') ? path : `/api/panel/${path}`
+  const res = await fetch(url, { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body })
+  if (res.status === 401) setStaffToken(null)
+  if (res.status === 204) return undefined as T
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new PanelError(res.status, data)
+  return data as T
+}
+
+/** Приватный файл (документ клиента, договор) — открывается в новой вкладке. */
+export async function openFile(apiPath: string) {
+  const win = window.open('', '_blank')
+  const res = await fetch(`/api/${apiPath}`, { headers: { Authorization: `Token ${getStaffToken()}` } })
+  if (!res.ok) { win?.close(); alert('Файл недоступен'); return }
+  const url = URL.createObjectURL(await res.blob())
+  if (win) win.location.href = url
+  else window.location.href = url
+}
+
+/** Загрузка данных с флагом и перезагрузкой. */
+export function useLoad<T>(path: string | null) {
+  const [data, setData] = useState<T | null>(null)
+  const [error, setError] = useState('')
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (!path) return
+    let alive = true
+    setError('')
+    panel<T>(path).then((d) => alive && setData(d)).catch((e: Error) => alive && setError(e.message))
+    return () => { alive = false }
+  }, [path, tick])
+  return { data, setData, error, reload: () => setTick((t) => t + 1) }
+}
+
+/** Объект → FormData (файлы, булевы, пустые значения). */
+export function toForm(values: Record<string, unknown>) {
+  const f = new FormData()
+  for (const [k, v] of Object.entries(values)) {
+    if (v === undefined) continue
+    if (v instanceof File) f.append(k, v)
+    else if (v === null) f.append(k, '')
+    else if (typeof v === 'boolean') f.append(k, v ? 'true' : 'false')
+    else f.append(k, String(v))
+  }
+  return f
+}
+
+export const usd = (n: number | null | undefined) => (n == null ? '—' : '$' + n.toLocaleString('ru-RU'))
+export const dt = (s: string | null | undefined) =>
+  s ? new Date(s).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
+export const d = (s: string | null | undefined) => (s ? new Date(s).toLocaleDateString('ru-RU') : '—')
+
+export type Role = 'admin' | 'content' | 'manager'
+export type Me = { id: number; username: string; full_name: string; role: Role; role_label: string; roles: Role[] }
+export type PageOf<T> = { count: number; next: string | null; previous: string | null; results: T[] }
+
+export const STATUS_TONE: Record<string, string> = {
+  new: 'blue', assigned: 'blue', collecting: 'amber', review: 'violet', approved: 'green', rejected: 'red',
+  contract: 'gold', confirmed: 'gold', ready: 'green', closed: 'gray', cancelled: 'gray',
+  in_stock: 'green', in_transit: 'blue', customs: 'amber', on_order: 'violet', sold: 'gray',
+  published: 'green', draft: 'amber', hidden: 'gray', pending: 'amber', accepted: 'green',
+}
