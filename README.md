@@ -68,3 +68,22 @@ npm run dev
 - Шаблон договора редактируется в «Настройках мурабахи» (переменные `{client}`, `{car}`, `{total}` и т.д.).
 
 Тесты: `.venv\Scripts\python manage.py test apps.murabaha`
+
+## Продакшен
+
+| Что | Где |
+|---|---|
+| Сайт (React) | Vercel, проект `leaderauto`, папка `frontend`. `/api` и `/media` проксируются на Render (`frontend/vercel.json`) |
+| API и Django-админка | Render, сервис `leaderauto-api` (Docker, `backend/Dockerfile`), регион Frankfurt |
+| База данных | Supabase, проект `leaderauto` (eu-central-1), схема `app`, пользователь `leaderauto_app` |
+| Файлы | Supabase Storage: бакеты `public` (фото, видео) и `private` (документы клиентов) |
+
+Пуш в ветку `main` на GitHub автоматически пересобирает и сайт, и API.
+При каждом запуске API выполняет `migrate`, `seed` (справочники) и `ensure_admin`
+(администратор из `DJANGO_ADMIN_USERNAME` / `DJANGO_ADMIN_PASSWORD` в Render → Environment).
+
+Чтобы загруженные фото не пропадали при перезапуске, в Render → Environment добавьте
+ключи Supabase Storage (Supabase → Storage → S3 Connection → New access key):
+`USE_SUPABASE_STORAGE=true`, `SUPABASE_S3_ENDPOINT=https://mzlyjfzghfplobmvrjez.supabase.co/storage/v1/s3`,
+`SUPABASE_S3_REGION=eu-central-1`, `SUPABASE_S3_ACCESS_KEY`, `SUPABASE_S3_SECRET_KEY`,
+`SUPABASE_PUBLIC_DOMAIN=mzlyjfzghfplobmvrjez.supabase.co/storage/v1/object/public/public`.
