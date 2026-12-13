@@ -60,8 +60,12 @@ npm run dev
 автоматически на менеджера с наименьшей загрузкой.
 
 Настройки в `backend/.env`:
-- `SMS_BACKEND=console` (по умолчанию): коды и уведомления печатаются в консоль Django. Реальный
-  SMS-провайдер подключается в `apps/murabaha/services.py → send_sms` после его выбора.
+- `SMS_BACKEND=console` (по умолчанию): коды и уведомления печатаются в консоль Django (в продакшене — в Logs на Render).
+- `SMS_BACKEND=nikita`: настоящие SMS через [smspro.nikita.kg](https://smspro.nikita.kg). Нужны переменные
+  `NIKITA_LOGIN`, `NIKITA_PASSWORD`, `NIKITA_SENDER` (имя отправителя, одобренное операторами).
+  `NIKITA_TEST=true` — Nikita проверяет запрос, но не отправляет и не списывает деньги.
+  Все тексты укладываются в одно SMS (≤ 70 символов). Если SMS не ушло, клиент видит понятную ошибку,
+  а уведомления о статусах просто пишутся в журнал и не мешают работе менеджера.
 - `TELEGRAM_BOT_TOKEN`: уведомления менеджерам о смене статуса (в карточке менеджера указать chat id).
 - `CONTRACT_FONT`: путь к TTF-шрифту с кириллицей для PDF. Локально на Windows берётся Arial,
   на Linux-сервере нужен DejaVuSans (`apt install fonts-dejavu-core`).

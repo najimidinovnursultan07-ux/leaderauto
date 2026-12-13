@@ -45,19 +45,81 @@ def normalize_phone(raw: str) -> str:
 # ---------- Отправка сообщений ----------
 
 
-def send_sms(phone: str, text: str) -> None:
-    """Отправка SMS клиенту.
+class SmsError(RuntimeError):
+    pass
 
-    SMS_BACKEND=console — код печатается в консоль сервера (разработка).
-    Подключение реального провайдера (Nikita.kg, WhatsApp Business и т.п.) — здесь,
-    после выбора провайдера (вопрос 6 в ТЗ).
+
+NIKITA_URL = "https://smspro.nikita.kg/api/message"
+NIKITA_ERRORS = {
+    1: "ошибка формата запроса",
+    2: "неверный логин или пароль Nikita",
+    3: "IP-адрес сервера не разрешён в кабинете Nikita",
+    4: "недостаточно средств на счёте Nikita",
+    5: "имя отправителя не одобрено",
+    6: "сообщение заблокировано по стоп-словам",
+    7: "некорректный номер телефона",
+    9: "провайдер не успел обработать запрос",
+    10: "повтор id сообщения",
+}
+
+
+def _send_nikita(phone: str, text: str) -> None:
+    """SMS через smspro.nikita.kg (XML API).
+
+    Переменные окружения: NIKITA_LOGIN, NIKITA_PASSWORD, NIKITA_SENDER (одобренное имя отправителя),
+    NIKITA_TEST=true — сообщение проверяется провайдером, но не отправляется и не оплачивается.
+    """
+    import time
+    import urllib.request
+    from xml.etree import ElementTree as ET
+    from xml.sax.saxutils import escape
+
+    login, pwd, sender = (os.getenv(k, "") for k in ("NIKITA_LOGIN", "NIKITA_PASSWORD", "NIKITA_SENDER"))
+    if not (login and pwd and sender):
+        raise SmsError("SMS не настроены: задайте NIKITA_LOGIN, NIKITA_PASSWORD и NIKITA_SENDER")
+    test = os.getenv("NIKITA_TEST", "").lower() in ("1", "true", "yes")
+    digits = re.sub(r"\D", "", phone)
+    msg_id = secrets.token_hex(6)  # до 12 символов, только латиница и цифры; повтор — с тем же id
+    body = (
+        '<?xml version="1.0" encoding="utf-8"?><message>'
+        f"<login>{escape(login)}</login><pwd>{escape(pwd)}</pwd><id>{msg_id}</id>"
+        f"<sender>{escape(sender)}</sender><text>{escape(text)}</text>"
+        f"<phones><phone>{digits}</phone></phones>"
+        f"{'<test>1</test>' if test else ''}</message>"
+    ).encode("utf-8")
+
+    for attempt in range(2):
+        req = urllib.request.Request(NIKITA_URL, data=body, headers={"Content-Type": "application/xml; charset=utf-8"})
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                raw = resp.read()
+            status = next((int(el.text) for el in ET.fromstring(raw).iter() if el.tag.split("}")[-1] == "status"), -1)
+        except (OSError, ValueError, ET.ParseError) as e:
+            raise SmsError(f"Nikita недоступна: {e}") from e
+        if status == 0 or (status == 11 and test):
+            log.info("SMS Nikita → %s принято (id %s%s)", phone, msg_id, ", тест" if test else "")
+            return
+        if status == 9 and attempt == 0:
+            time.sleep(6)
+            continue
+        raise SmsError(f"Nikita: {NIKITA_ERRORS.get(status, f'статус {status}')}")
+
+
+def send_sms(phone: str, text: str) -> None:
+    """Отправка SMS клиенту. Ошибка — SmsError.
+
+    SMS_BACKEND=console — текст печатается в журнал сервера (разработка);
+    SMS_BACKEND=nikita — smspro.nikita.kg.
     """
     backend = os.getenv("SMS_BACKEND", "console")
     if backend == "console":
         log.warning("[SMS → %s] %s", phone, text)
         print(f"[SMS → {phone}] {text}", flush=True)
         return
-    raise NotImplementedError(f"SMS backend '{backend}' не настроен")
+    if backend == "nikita":
+        _send_nikita(phone, text)
+        return
+    raise SmsError(f"Неизвестный SMS_BACKEND: {backend}")
 
 
 def send_telegram(chat_id: str, text: str) -> None:
@@ -103,9 +165,20 @@ def issue_otp(phone: str, purpose=OtpCode.Purpose.LOGIN) -> None:
     if recent.count() >= OTP_PER_HOUR:
         raise OtpError("Слишком много попыток. Попробуйте через час.")
     code = f"{secrets.randbelow(10**6):06d}"
-    OtpCode.objects.create(phone=phone, purpose=purpose, code_hash=_hash(phone, code))
-    what = "входа" if purpose == OtpCode.Purpose.LOGIN else "подтверждения договора"
-    send_sms(phone, f"LeaderAuto: код для {what} — {code}. Никому не сообщайте его.")
+    otp = OtpCode.objects.create(phone=phone, purpose=purpose, code_hash=_hash(phone, code))
+    try:
+        send_sms(phone, otp_text(code, purpose))
+    except SmsError:
+        log.exception("OTP SMS failed")
+        otp.delete()  # не блокируем повторную попытку
+        raise OtpError("Не удалось отправить SMS. Попробуйте ещё раз через минуту или позвоните в салон.")
+
+
+def otp_text(code: str, purpose) -> str:
+    """Не длиннее 70 символов — одно SMS на кириллице."""
+    if purpose == OtpCode.Purpose.LOGIN:
+        return f"LeaderAuto: код входа {code}. Никому не сообщайте его."
+    return f"LeaderAuto: код подписания договора {code}. Никому не сообщайте."
 
 
 def check_otp(phone: str, code: str, purpose=OtpCode.Purpose.LOGIN) -> None:
@@ -128,13 +201,14 @@ def check_otp(phone: str, code: str, purpose=OtpCode.Purpose.LOGIN) -> None:
 
 # ---------- Статусы ----------
 
+# Каждый текст не длиннее 70 символов (одно SMS на кириллице) — проверяется тестом.
 CLIENT_MESSAGES = {
-    S.ASSIGNED: "Заявка №{id} принята. Ваш менеджер: {manager}. Загрузите документы в личном кабинете.",
-    S.COLLECTING: "Заявка №{id}: нужно дозагрузить документы. Подробности в личном кабинете.",
-    S.APPROVED: "Заявка №{id} одобрена! Скоро сформируем договор.",
-    S.REJECTED: "Заявка №{id} отклонена. Менеджер свяжется с вами.",
-    S.CONTRACT: "Договор по заявке №{id} готов. Ознакомьтесь и подтвердите его в личном кабинете.",
-    S.READY: "Всё готово! Ждём вас в офисе LeaderAuto для подписания и оплаты. Заявка №{id}.",
+    S.ASSIGNED: "LeaderAuto: заявка №{id} принята. Загрузите документы в кабинете.",
+    S.COLLECTING: "LeaderAuto: по заявке №{id} нужны документы. Откройте кабинет.",
+    S.APPROVED: "LeaderAuto: заявка №{id} одобрена! Скоро пришлём договор.",
+    S.REJECTED: "LeaderAuto: заявка №{id} отклонена. Менеджер свяжется с вами.",
+    S.CONTRACT: "LeaderAuto: договор по заявке №{id} готов. Подтвердите в кабинете.",
+    S.READY: "LeaderAuto: всё готово по заявке №{id}! Ждём вас в офисе для оплаты.",
 }
 
 
@@ -149,7 +223,10 @@ def set_status(app: Application, status: str, by_user=None, comment: str = "", n
         return
     tpl = CLIENT_MESSAGES.get(status)
     if tpl:
-        send_sms(app.client.phone, tpl.format(id=app.pk, manager=app.manager.full_name if app.manager else "—"))
+        try:
+            send_sms(app.client.phone, tpl.format(id=app.pk))
+        except SmsError:  # уведомление не должно ломать работу с заявкой
+            log.exception("Status SMS failed")
     if app.manager:
         send_telegram(
             app.manager.telegram_chat_id,

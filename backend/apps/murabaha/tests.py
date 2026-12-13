@@ -1,3 +1,4 @@
+import os
 import re
 import shutil
 import tempfile
@@ -178,3 +179,57 @@ class MurabahaFlowTest(TestCase):
         app.refresh_from_db()
         self.assertEqual(doc.status, "rejected")
         self.assertEqual(app.status, S.COLLECTING)
+
+
+class NikitaSmsTest(TestCase):
+    """Отправка через smspro.nikita.kg — HTTP подменён."""
+
+    ENV = {"SMS_BACKEND": "nikita", "NIKITA_LOGIN": "lg", "NIKITA_PASSWORD": "p<w&d", "NIKITA_SENDER": "LeaderAuto"}
+
+    def _resp(self, status):
+        r = mock.MagicMock()
+        r.__enter__.return_value.read.return_value = (
+            f'<?xml version="1.0" encoding="UTF-8"?><response><id>x</id><status>{status}</status>'
+            "<phones>1</phones><smscnt>1</smscnt></response>"
+        ).encode()
+        return r
+
+    def test_sends_xml_and_accepts_ok(self):
+        with mock.patch.dict(os.environ, self.ENV), mock.patch("urllib.request.urlopen", return_value=self._resp(0)) as op:
+            svc.send_sms("+996700123456", "Код <1>")
+        body = op.call_args[0][0].data.decode()
+        self.assertIn("<phone>996700123456</phone>", body)
+        self.assertIn("<pwd>p&lt;w&amp;d</pwd>", body)
+        self.assertIn("<text>Код &lt;1&gt;</text>", body)
+        self.assertNotIn("<test>", body)
+
+    def test_error_status_raises(self):
+        with mock.patch.dict(os.environ, self.ENV), mock.patch("urllib.request.urlopen", return_value=self._resp(4)):
+            with self.assertRaisesMessage(svc.SmsError, "недостаточно средств"):
+                svc.send_sms("+996700123456", "x")
+
+    def test_timeout_status_retried_with_same_id(self):
+        with mock.patch.dict(os.environ, self.ENV), mock.patch("time.sleep"), mock.patch(
+            "urllib.request.urlopen", side_effect=[self._resp(9), self._resp(0)]
+        ) as op:
+            svc.send_sms("+996700123456", "x")
+        ids = [re.search(r"<id>(\w+)</id>", c[0][0].data.decode()).group(1) for c in op.call_args_list]
+        self.assertEqual(len(ids), 2)
+        self.assertEqual(ids[0], ids[1])
+
+    def test_missing_settings(self):
+        with mock.patch.dict(os.environ, {"SMS_BACKEND": "nikita", "NIKITA_LOGIN": ""}):
+            with self.assertRaises(svc.SmsError):
+                svc.send_sms("+996700123456", "x")
+
+    def test_otp_send_failure_is_user_error_and_not_counted(self):
+        with mock.patch.object(svc, "send_sms", side_effect=svc.SmsError("down")):
+            with self.assertRaises(svc.OtpError):
+                svc.issue_otp("+996700123456", OtpCode.Purpose.LOGIN)
+        self.assertFalse(OtpCode.objects.exists())
+
+    def test_texts_fit_one_sms(self):
+        for p in OtpCode.Purpose:
+            self.assertLessEqual(len(svc.otp_text("123456", p)), 70)
+        for tpl in svc.CLIENT_MESSAGES.values():
+            self.assertLessEqual(len(tpl.format(id=999999)), 70)
