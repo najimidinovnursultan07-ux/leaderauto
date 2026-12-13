@@ -79,7 +79,7 @@ export default function Login() {
   const stepNo = step === 'phone' ? 1 : step === 'code' ? 2 : 3
 
   return (
-    <div className="lg">
+    <div className="lg-page">
       <aside className="lg-brand">
         <Link to="/" className="cab-logo"><img src="/logo.png" alt="" /><span>Leader Auto</span></Link>
         <div className="lg-brand-body">

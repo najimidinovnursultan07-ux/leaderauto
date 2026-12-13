@@ -1,5 +1,5 @@
 /* ---------- Вход: тёмная колонка бренда + карточка формы ---------- */
-.lg { min-height: 100vh; display: grid; grid-template-columns: minmax(360px, 46%) 1fr; background: var(--bg); }
+.lg-page { min-height: 100vh; display: grid; grid-template-columns: minmax(360px, 46%) 1fr; background: var(--bg); }
 
 .lg-brand {
   position: relative; overflow: hidden; color: #f3e7cc; padding: 28px 44px; display: flex; flex-direction: column; justify-content: space-between; gap: 32px;
@@ -50,7 +50,7 @@
 .center-text { text-align: center; }
 
 @media (max-width: 860px) {
-  .lg { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .lg-page { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .lg-brand { padding: 20px 20px 72px; gap: 14px; }
   .lg-brand::after { top: auto; left: 0; width: auto; height: 2px; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
   .lg-brand h2 { font-size: 26px; margin: 8px 0 0; }
