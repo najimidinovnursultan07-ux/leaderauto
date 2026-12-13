@@ -114,7 +114,11 @@ STORAGES = {
 }
 if DEBUG:
     STORAGES["staticfiles"] = {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}
-if env_bool("USE_SUPABASE_STORAGE"):
+# Включается само, когда на хостинге заданы ключи S3 (Supabase → Project Settings → Storage → S3 Access Keys).
+USE_SUPABASE_STORAGE = env_bool("USE_SUPABASE_STORAGE") or bool(
+    os.getenv("SUPABASE_S3_ACCESS_KEY") and os.getenv("SUPABASE_S3_SECRET_KEY")
+)
+if USE_SUPABASE_STORAGE:
     _s3 = {
         "endpoint_url": os.getenv("SUPABASE_S3_ENDPOINT"),  # https://<ref>.supabase.co/storage/v1/s3
         "region_name": os.getenv("SUPABASE_S3_REGION", "eu-central-1"),
