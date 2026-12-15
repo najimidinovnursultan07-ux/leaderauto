@@ -197,7 +197,7 @@ class ApplicationDetailSerializer(ApplicationListSerializer):
         c = getattr(obj, "contract", None)
         if not c or obj.status in (S.NEW, S.ASSIGNED, S.COLLECTING, S.REVIEW, S.APPROVED):
             return None
-        return {"text": c.text, "has_pdf": bool(c.pdf), "generated_at": c.generated_at, "confirmed_at": c.confirmed_at}
+        return {"text": c.text, "has_pdf": bool(c.text), "generated_at": c.generated_at, "confirmed_at": c.confirmed_at}
 
     def get_schedule(self, obj):
         if not getattr(obj, "contract", None):
@@ -393,6 +393,6 @@ class ContractFileView(APIView):
         if app.client.user_id != request.user.pk and not staff_can_see(request.user, app):
             raise Http404
         c = getattr(app, "contract", None)
-        if not c or not c.pdf:
+        if not c or not c.text:
             raise Http404
-        return _file_response(c.pdf, f"Договор_{app.pk}.pdf")
+        return _file_response(svc.ensure_contract_pdf(c), f"Договор_{app.pk}.pdf")

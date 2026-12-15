@@ -434,6 +434,20 @@ def generate_contract(app: Application, by_user=None) -> Contract:
     return contract
 
 
+def ensure_contract_pdf(contract: Contract):
+    """PDF договора; если файл пропал из хранилища — собираем заново из сохранённого текста."""
+    if contract.pdf:
+        try:
+            if contract.pdf.storage.exists(contract.pdf.name):
+                return contract.pdf
+        except Exception:
+            log.exception("Не удалось проверить PDF договора %s", contract.pk)
+    contract.pdf.save(f"contract_{contract.application_id}.pdf",
+                      ContentFile(render_contract_pdf(contract.text, contract.application)), save=False)
+    contract.save(update_fields=["pdf"])
+    return contract.pdf
+
+
 def confirm_contract(app: Application, ip: str | None) -> None:
     c = app.contract
     c.confirmed_at = timezone.now()
