@@ -309,55 +309,102 @@ function Documents({ app, reload }: { app: AppDetail; reload: () => void }) {
   )
 }
 
+/** Текст договора → документ: заголовок, разделы «1. …», абзацы, сноска «ШАБЛОН». */
+function ContractDoc({ text }: { text: string }) {
+  const lines = text.split('\n').map((l) => l.trim())
+  const out: ReactNode[] = []
+  lines.forEach((l, i) => {
+    if (!l) return
+    if (i === 0) out.push(<h3 key={i} className="cdoc-title">{l}</h3>)
+    else if (/^г\.\s/.test(l)) out.push(<p key={i} className="cdoc-meta">{l}</p>)
+    else if (/^\d+\.\s/.test(l)) out.push(<h4 key={i}>{l}</h4>)
+    else if (/^ШАБЛОН/i.test(l)) out.push(<p key={i} className="cdoc-note">{l}</p>)
+    else if (/^(Продавец|Покупатель):/.test(l)) {
+      const [k, ...v] = l.split(':')
+      out.push(<p key={i} className="cdoc-party"><span>{k}</span>{v.join(':').trim()}</p>)
+    } else out.push(<p key={i}>{l}</p>)
+  })
+  return <>{out}</>
+}
+
 function ContractBlock({ app, reload }: { app: AppDetail; reload: () => void }) {
   const [agree, setAgree] = useState(false)
   const [codeSent, setCodeSent] = useState(false)
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [open, setOpen] = useState(app.status === 'contract')
+  const [full, setFull] = useState(false)
   const c = app.contract!
-  const needConfirm = app.status === 'contract'
+  const needConfirm = app.status === 'contract' && !c.confirmed_at
+  const installments = app.kind === 'murabaha' && !!app.term_months && app.total > app.down_payment
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setError('')
     try { await fn() } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
+  const sendCode = () => run(async () => { await authFetch(`applications/${app.id}/contract/send-code/`, { method: 'POST' }); setCodeSent(true); setCode('') })
   const confirm = (v = code) => run(async () => { await authFetch(`applications/${app.id}/contract/confirm/`, { body: { code: v, agree } }); reload() })
 
   return (
     <section className={`cab-panel ${needConfirm ? 'cab-focus' : ''}`} id="contract">
       <div className="cab-panel-head">
         <div>
-          <h2>Договор мурабахи</h2>
-          <p className="cab-sub">{c.confirmed_at ? `Вы подтвердили договор ${fmtDate(c.confirmed_at)}` : 'Прочитайте внимательно — вопросы можно задать менеджеру'}</p>
+          <h2>{installments ? 'Договор мурабахи' : 'Договор купли-продажи'}</h2>
+          <p className="cab-sub">{c.confirmed_at ? `Подтверждён ${fmtDate(c.confirmed_at)}` : 'Проверьте условия — вопросы можно задать менеджеру'}</p>
         </div>
-        {c.has_pdf && <button className="cab-chip" onClick={() => openPrivateFile(`files/contract/${app.id}/`)}>⬇ PDF</button>}
+        {c.has_pdf && (
+          <button className="cab-pdf" onClick={() => openPrivateFile(`files/contract/${app.id}/`)}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" /></svg>
+            PDF
+          </button>
+        )}
       </div>
-      {open ? <div className="cab-contract">{c.text}</div>
-        : <button className="cab-link" onClick={() => setOpen(true)}>Показать текст договора</button>}
-      {!c.confirmed_at && needConfirm && (
-        <div className="cab-confirm">
-          <label className="cab-check">
-            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+
+      <div className="cterms">
+        <div><span>Автомобиль</span><b>{app.car_title}</b></div>
+        <div><span>Цена</span><b>{usd(app.total)}</b></div>
+        {installments ? <>
+          <div><span>Первый взнос</span><b>{usd(app.down_payment)}</b></div>
+          <div><span>Ежемесячно</span><b>{usd(app.monthly)} <small>× {app.term_months} мес.</small></b></div>
+        </> : <div><span>Оплата</span><b>Сразу, в офисе</b></div>}
+      </div>
+
+      <div className={`cdoc ${full ? 'full' : ''}`}>
+        <ContractDoc text={c.text} />
+        {!full && <button className="cdoc-more" onClick={() => setFull(true)}>Читать договор полностью ↓</button>}
+      </div>
+
+      {c.confirmed_at && (
+        <div className="cdone"><span>✓</span><div><b>Договор подтверждён</b><small>Ждём вас в офисе для подписания и оплаты</small></div></div>
+      )}
+
+      {needConfirm && (
+        <div className="csign">
+          <label className={`csign-agree ${agree ? 'on' : ''}`}>
+            <input type="checkbox" checked={agree} onChange={(e) => { setAgree(e.target.checked); if (!e.target.checked) setCodeSent(false) }} />
+            <i aria-hidden>{agree ? '✓' : ''}</i>
             <span>Я прочитал(а) договор и согласен(на) с условиями</span>
           </label>
+
           {!codeSent ? (
-            <button className="btn btn-gold wide" disabled={!agree || busy}
-              onClick={() => run(async () => { await authFetch(`applications/${app.id}/contract/send-code/`, { method: 'POST' }); setCodeSent(true) })}>
+            <button className="btn btn-gold wide" disabled={!agree || busy} onClick={sendCode}>
               {busy ? 'Отправляем код…' : 'Подтвердить по SMS'}
             </button>
           ) : (
-            <form className="cab-code" onSubmit={(e) => { e.preventDefault(); confirm() }}>
-              <span className="cab-sub">Введите код из SMS</span>
+            <form className="csign-code" onSubmit={(e) => { e.preventDefault(); confirm() }}>
+              <p>Код отправлен на ваш номер</p>
               <OtpInput value={code} onChange={setCode} onComplete={(v) => confirm(v)} autoFocus disabled={busy} />
               <button className="btn btn-gold wide" disabled={code.length !== 6 || busy}>{busy ? 'Проверяем…' : 'Подтвердить договор'}</button>
+              <button type="button" className="cab-link" disabled={busy} onClick={sendCode}>Отправить код ещё раз</button>
             </form>
           )}
-          <p className="cab-sub">Подтверждение на сайте — это ознакомление с условиями. Подписание и оплата — в офисе салона.</p>
+          {error && <p className="error center-text">{error}</p>}
+          <p className="csign-hint">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+            Это ознакомление с условиями. Подписание и оплата — в офисе салона.
+          </p>
         </div>
       )}
-      {error && <p className="error">{error}</p>}
     </section>
   )
 }
