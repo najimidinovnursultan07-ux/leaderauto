@@ -106,8 +106,8 @@ export default function SalonHeader({ salon }: { salon: Salon }) {
               <div className="actions-row">
                 {salon.phone && <a className="btn btn-gold" href={telUrl(salon.phone)}><PhoneIcon /> Позвонить</a>}
                 {salon.whatsapp && <a className="btn btn-green" href={waUrl(salon)} target="_blank" rel="noreferrer"><WhatsAppIcon /> WhatsApp</a>}
+                <a className="btn btn-outline" href={routeUrl(salon)} target="_blank" rel="noreferrer"><RouteIcon /> Маршрут</a>
               </div>
-              <a className="btn btn-outline" href={routeUrl(salon)} target="_blank" rel="noreferrer"><RouteIcon /> Построить маршрут</a>
               {salon.phone && (
                 <div className="profile-phone">
                   <a href={telUrl(salon.phone)}>{salon.phone}</a>

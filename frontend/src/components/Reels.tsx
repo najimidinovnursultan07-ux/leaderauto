@@ -37,12 +37,11 @@ function ReelPlayer({ reel, muted, active }: { reel: Reel; muted: boolean; activ
 
 const usd = (n: number) => '$' + n.toLocaleString('ru-RU')
 
-/** Лента вертикальных роликов под карточкой салона: играют без звука, пока видны. */
+/** Сетка вертикальных роликов под карточкой салона: без прокрутки, играют без звука, пока видны. */
 export default function Reels({ reels, onOpen }: { reels: Reel[]; onOpen: (i: number) => void }) {
   const [visible, setVisible] = useState(false)
-  const [edge, setEdge] = useState({ start: true, end: false })
+  const [all, setAll] = useState(false)
   const sectionRef = useRef<HTMLElement>(null)
-  const trackRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const el = sectionRef.current
@@ -52,25 +51,14 @@ export default function Reels({ reels, onOpen }: { reels: Reel[]; onOpen: (i: nu
     return () => io.disconnect()
   }, [reels.length])
 
-  const onScroll = () => {
-    const t = trackRef.current
-    if (t) setEdge({ start: t.scrollLeft < 8, end: t.scrollLeft + t.clientWidth > t.scrollWidth - 8 })
-  }
-  useEffect(onScroll, [reels.length])
-  const scrollBy = (dir: number) => trackRef.current?.scrollBy({ left: dir * trackRef.current.clientWidth * 0.8, behavior: 'smooth' })
-
   if (!reels.length) return null
 
   return (
     <section className="container reels-section" ref={sectionRef} id="video">
       <div className="reels-head">
         <h2>Видео из салона <span>{reels.length}</span></h2>
-        {!(edge.start && edge.end) && <div className="reels-nav">
-          <button onClick={() => scrollBy(-1)} disabled={edge.start} aria-label="Назад">‹</button>
-          <button onClick={() => scrollBy(1)} disabled={edge.end} aria-label="Вперёд">›</button>
-        </div>}
       </div>
-      <div className="reels" ref={trackRef} onScroll={onScroll}>
+      <div className={`reels ${all ? 'all' : ''}`}>
         {reels.map((r, i) => (
           <article key={r.id} className="reel" onClick={() => onOpen(i)}>
             <ReelPlayer reel={r} muted active={visible} />
@@ -87,6 +75,11 @@ export default function Reels({ reels, onOpen }: { reels: Reel[]; onOpen: (i: nu
           </article>
         ))}
       </div>
+      {!all && reels.length > 4 && (
+        <button className={`reels-more ${reels.length <= 6 ? 'mobile-only' : ''}`} onClick={() => setAll(true)}>
+          Показать все видео
+        </button>
+      )}
     </section>
   )
 }
