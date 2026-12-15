@@ -183,7 +183,7 @@ class ApplicationDetailSerializer(ApplicationListSerializer):
 
     def get_doc_types(self, obj):
         return [{"id": d.id, "name": d.name, "is_required": d.is_required, "for_guarantor": d.for_guarantor}
-                for d in RequiredDocType.objects.all()]
+                for d in svc.doc_types_for(obj)]
 
     def get_missing(self, obj):
         return [d.name for d in svc.missing_required_docs(obj)]

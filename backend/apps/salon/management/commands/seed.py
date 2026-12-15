@@ -19,11 +19,12 @@ QUICK_FILTERS = [
 ]
 
 DOC_TYPES = [
-    ("Паспорт (лицевая сторона)", True, False),
-    ("Паспорт (обратная сторона)", True, False),
-    ("ИНН", True, False),
-    ("Справка о доходах / выписка", True, False),
-    ("Паспорт поручителя", False, True),
+    # (название, обязательный, для поручителя, нужен и при покупке сразу)
+    ("Паспорт (лицевая сторона)", True, False, True),
+    ("Паспорт (обратная сторона)", True, False, True),
+    ("ИНН", True, False, False),
+    ("Справка о доходах / выписка", True, False, False),
+    ("Паспорт поручителя", False, True, False),
 ]
 
 ROLES = {
@@ -67,8 +68,8 @@ class Command(BaseCommand):
             )
 
         MurabahaSettings.get()
-        for i, (name, req, guar) in enumerate(DOC_TYPES):
-            RequiredDocType.objects.get_or_create(name=name, defaults=dict(is_required=req, for_guarantor=guar, order=i))
+        for i, (name, req, guar, cash) in enumerate(DOC_TYPES):
+            RequiredDocType.objects.get_or_create(name=name, defaults=dict(is_required=req, for_guarantor=guar, for_cash=cash, order=i))
 
         for role, apps in ROLES.items():
             group, _ = Group.objects.get_or_create(name=role)

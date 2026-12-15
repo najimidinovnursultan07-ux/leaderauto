@@ -233,7 +233,14 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 .site-bar nav { display: flex; align-items: center; gap: 8px; }
 .site-link { padding: 8px 12px; border-radius: 10px; color: #cdc2a6; font-weight: 600; }
 .site-link:hover { color: #fff; }
-.site-cab { height: 38px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 999px; font-weight: 700; color: #1a1408; background: linear-gradient(135deg, var(--gold-light), var(--gold)); }
+.site-cab { height: 38px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 999px; font-weight: 700; font-size: 14px; white-space: nowrap; color: #1a1408; background: linear-gradient(135deg, var(--gold-light), var(--gold)); }
+@media (max-width: 560px) {
+  .site-bar-in { height: 56px; gap: 8px; }
+  .site-brand { font-size: 15px; gap: 8px; }
+  .site-brand img { width: 32px; height: 32px; }
+  .site-link { padding: 6px 8px; font-size: 13px; }
+  .site-cab { height: 32px; padding: 0 12px; font-size: 13px; }
+}
 
 /* Responsive */
 @media (max-width: 1100px) {

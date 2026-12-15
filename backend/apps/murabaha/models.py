@@ -63,6 +63,8 @@ class RequiredDocType(models.Model):
     name = models.CharField("Документ", max_length=120)
     is_required = models.BooleanField("Обязательный", default=True)
     for_guarantor = models.BooleanField("Для поручителя", default=False)
+    for_cash = models.BooleanField("Нужен и при покупке сразу", default=False,
+                                   help_text="Иначе документ запрашивается только для мурабахи")
     order = models.PositiveIntegerField("Порядок", default=0)
 
     class Meta:

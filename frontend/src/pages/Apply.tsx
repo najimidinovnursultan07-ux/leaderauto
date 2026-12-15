@@ -75,6 +75,13 @@ export default function Apply() {
                 <div><dt>Ежемесячно</dt><dd className="big">{usd(calc.monthly)}</dd></div>
               </dl>
             )}
+            {kind === 'cash' && (
+              <dl className="calc-result">
+                <div><dt>Способ оплаты</dt><dd>Полная сумма сразу</dd></div>
+                <div><dt>К оплате</dt><dd className="big">{usd(car.price_usd)}</dd></div>
+                <div><dt>Документы</dt><dd>Только паспорт</dd></div>
+              </dl>
+            )}
             {profile && <p className="muted small">Заявитель: {profile.full_name}, {profile.phone}</p>}
             <label className="field">Комментарий (необязательно)
               <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Удобное время для звонка, вопросы…" />
@@ -83,7 +90,9 @@ export default function Apply() {
             <button className="btn btn-gold wide" disabled={busy || (kind === 'murabaha' && !calc)} onClick={submit}>
               {busy ? 'Отправляем…' : 'Отправить заявку'}
             </button>
-            <p className="muted small">Дальше: менеджер свяжется с вами, вы загрузите документы в личном кабинете. Оплата — только в офисе салона.</p>
+            <p className="muted small">{kind === 'murabaha'
+              ? 'Дальше: менеджер свяжется с вами, вы загрузите документы в личном кабинете. Оплата — только в офисе салона.'
+              : 'Дальше: менеджер свяжется с вами, вы загрузите паспорт в личном кабинете. Без рассрочки и наценки — оплата полной суммы в офисе салона.'}</p>
           </>
         )}
       </div>

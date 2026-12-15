@@ -3,7 +3,7 @@ import { panel, PanelError, useLoad, usd } from '../lib'
 import { Badge, Card, Field, Icon, PageHead, Spinner, Toggle, useUi } from '../ui'
 
 type Settings = { markup_percent_per_year: string; terms_months: string; min_down_payment_percent: number; usd_rate: string; contract_template: string }
-type DocType = { id: number; name: string; is_required: boolean; for_guarantor: boolean; order: number }
+type DocType = { id: number; name: string; is_required: boolean; for_guarantor: boolean; for_cash: boolean; order: number }
 
 const PLACEHOLDERS = ['number', 'date', 'salon', 'client', 'inn', 'phone', 'car', 'vin', 'price', 'down_payment', 'rest', 'markup', 'total', 'term', 'monthly']
 
@@ -104,13 +104,14 @@ function DocTypes() {
     try { await panel(`doc-types/${d.id}/`, { method: 'DELETE' }); reload() } catch (e) { toast((e as Error).message, 'error') }
   }
   return (
-    <Card title="Документы от клиента" actions={<span className="a-muted small">Клиент загружает их в личном кабинете</span>} pad={false}>
+    <Card title="Документы от клиента" actions={<span className="a-muted small">Клиент загружает их в кабинете. При покупке сразу — только с отметкой «И при покупке сразу»</span>} pad={false}>
       <ul className="a-list">
         {data?.map((d) => (
           <li key={d.id} className="a-list-row static">
             <span className="a-list-main"><b>{d.name} {d.for_guarantor && <Badge tone="violet">поручитель</Badge>}</b></span>
             <span className="a-list-side row">
               <Toggle checked={d.is_required} onChange={(v) => patch(d, { is_required: v })} label="Обязательный" />
+              <Toggle checked={d.for_cash} onChange={(v) => patch(d, { for_cash: v })} label="И при покупке сразу" />
               <Toggle checked={d.for_guarantor} onChange={(v) => patch(d, { for_guarantor: v })} label="Поручитель" />
               <button className="a-icon-btn" onClick={() => remove(d)} aria-label="Удалить"><Icon name="trash" size={18} /></button>
             </span>

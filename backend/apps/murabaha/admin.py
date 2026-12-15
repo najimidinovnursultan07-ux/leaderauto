@@ -32,8 +32,8 @@ class MurabahaSettingsAdmin(ModelAdmin):
 
 @admin.register(RequiredDocType)
 class RequiredDocTypeAdmin(ModelAdmin):
-    list_display = ("name", "is_required", "for_guarantor", "order")
-    list_editable = ("is_required", "for_guarantor", "order")
+    list_display = ("name", "is_required", "for_cash", "for_guarantor", "order")
+    list_editable = ("is_required", "for_cash", "for_guarantor", "order")
 
 
 @admin.register(Manager)

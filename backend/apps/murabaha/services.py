@@ -252,13 +252,21 @@ def assign_manager(app: Application) -> None:
 # ---------- Документы ----------
 
 
-def missing_required_docs(app: Application):
+def doc_types_for(app: Application):
+    """Документы, которые нужны по этой заявке: для покупки сразу — только отмеченные «при покупке сразу»."""
     from .models import RequiredDocType
 
+    qs = RequiredDocType.objects.all()
+    if app.kind == Application.Kind.CASH:
+        qs = qs.filter(for_cash=True)
+    return qs
+
+
+def missing_required_docs(app: Application):
     have = set(
         app.documents.exclude(status="rejected").values_list("doc_type_id", flat=True)
     )
-    return [d for d in RequiredDocType.objects.filter(is_required=True) if d.pk not in have]
+    return [d for d in doc_types_for(app).filter(is_required=True) if d.pk not in have]
 
 
 # ---------- График и договор ----------
