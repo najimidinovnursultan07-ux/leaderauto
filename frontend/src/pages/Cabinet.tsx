@@ -517,7 +517,7 @@ export function CabinetDetail() {
                 {app.manager.photo ? <img src={app.manager.photo} alt="" /> : <div className="ava">{app.manager.full_name[0]}</div>}
                 <div className="info"><span className="cab-sub">Ваш менеджер</span><b>{app.manager.full_name}</b></div>
                 <div className="acts">
-                  <a className="icon-btn btn-blue" href={`tel:${app.manager.phone}`} aria-label="Позвонить"><PhoneIcon size={18} /></a>
+                  <a className="icon-btn btn-gold" href={`tel:${app.manager.phone}`} aria-label="Позвонить"><PhoneIcon size={18} /></a>
                   {app.manager.whatsapp && <a className="icon-btn btn-green" href={`https://wa.me/${app.manager.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(`Здравствуйте! Заявка №${app.id}`)}`} target="_blank" rel="noreferrer" aria-label="WhatsApp"><WhatsAppIcon size={18} /></a>}
                 </div>
               </section>

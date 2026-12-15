@@ -1,3 +1,4 @@
+import SiteBar from '../components/SiteBar'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, usd, type CarDetail } from '../api'
@@ -49,6 +50,8 @@ export default function Apply() {
   }
 
   return (
+    <>
+    <SiteBar />
     <div className="container narrow section">
       <Link to={`/cars/${slug}`} className="back">← К автомобилю</Link>
       <div className="panel">
@@ -77,7 +80,7 @@ export default function Apply() {
               <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Удобное время для звонка, вопросы…" />
             </label>
             {error && <p className="error">{error}</p>}
-            <button className="btn btn-blue wide" disabled={busy || (kind === 'murabaha' && !calc)} onClick={submit}>
+            <button className="btn btn-gold wide" disabled={busy || (kind === 'murabaha' && !calc)} onClick={submit}>
               {busy ? 'Отправляем…' : 'Отправить заявку'}
             </button>
             <p className="muted small">Дальше: менеджер свяжется с вами, вы загрузите документы в личном кабинете. Оплата — только в офисе салона.</p>
@@ -85,5 +88,6 @@ export default function Apply() {
         )}
       </div>
     </div>
+    </>
   )
 }

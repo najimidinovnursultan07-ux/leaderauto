@@ -29,7 +29,7 @@ export default function Footer({ salon }: { salon: Salon }) {
             {salon.instagram && <a href={`https://instagram.com/${salon.instagram}`} target="_blank" rel="noreferrer">Instagram</a>}
             {salon.telegram && <a href={`https://t.me/${salon.telegram}`} target="_blank" rel="noreferrer">Telegram</a>}
           </div>
-          <a className="btn btn-blue" href={routeUrl(salon)} target="_blank" rel="noreferrer"><RouteIcon /> Маршрут</a>
+          <a className="btn btn-gold" href={routeUrl(salon)} target="_blank" rel="noreferrer"><RouteIcon /> Маршрут</a>
         </div>
 
         {hasMap && (

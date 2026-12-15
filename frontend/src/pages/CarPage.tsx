@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, usd, type CarDetail, type Salon } from '../api'
 import { PhoneIcon, WhatsAppIcon } from '../components/Icons'
 import { waUrl } from '../components/SalonHeader'
+import SiteBar from '../components/SiteBar'
 
 type Calc = { markup: number; total: number; monthly: number; financed: number }
 type Config = { terms: number[]; min_down_payment_percent: number }
@@ -61,7 +62,7 @@ function MurabahaCalc({ price, slug }: { price: number; slug: string }) {
           <div><dt>Итоговая стоимость</dt><dd>{usd(res.total)}</dd></div>
         </dl>
       )}
-      <button className="btn btn-blue wide" disabled={!res} onClick={() => navigate(`/apply/${slug}?term=${term}&down=${down}`)}>Оформить мурабаху</button>
+      <button className="btn btn-gold wide" disabled={!res} onClick={() => navigate(`/apply/${slug}?term=${term}&down=${down}`)}>Оформить мурабаху</button>
       <button className="btn btn-outline wide" onClick={() => navigate(`/apply/${slug}?kind=cash`)}>Купить сразу</button>
     </div>
   )
@@ -80,8 +81,8 @@ export default function CarPage() {
     api.salon().then(setSalon).catch(() => {})
   }, [slug])
 
-  if (notFound) return <div className="container section"><p className="empty">Автомобиль не найден или уже продан.</p><Link to="/">← На главную</Link></div>
-  if (!car) return <div className="page-loader" />
+  if (notFound) return <><SiteBar /><div className="container section"><p className="empty">Автомобиль не найден или уже продан.</p><Link to="/">← На главную</Link></div></>
+  if (!car) return <><SiteBar /><div className="page-loader" /></>
 
   const specs: [string, string | number | null][] = [
     ['Год', car.year],
@@ -100,12 +101,14 @@ export default function CarPage() {
   const msg = `Здравствуйте! Интересует ${car.title} ${car.year}, ${usd(car.price_usd)}: ${window.location.href}`
 
   return (
+    <>
+    <SiteBar />
     <div className="container car-page">
-      <Link to="/" className="back">← Все автомобили</Link>
+      <Link to="/#catalog" className="back">← Все автомобили</Link>
       <div className="car-layout">
-        <div>
+        <div className="car-gallery">
           <div className="gallery-main">
-            {car.photos.length ? <img src={car.photos[photo]?.image} alt={car.title} /> : <div className="car-photo-empty">{car.brand}</div>}
+            {car.photos.length ? <img src={car.photos[photo]?.image} alt={car.title} /> : <div className="car-photo-empty"><span>{car.brand}</span></div>}
             <span className={`status status-${car.status}`}>{car.status_label}</span>
           </div>
           {car.photos.length > 1 && (
@@ -115,7 +118,9 @@ export default function CarPage() {
               ))}
             </div>
           )}
+        </div>
 
+        <div className="car-details">
           <h2 className="section-title">Характеристики</h2>
           <dl className="specs">
             {specs.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
@@ -142,8 +147,8 @@ export default function CarPage() {
           <p className="car-price big">{usd(car.price_usd)}</p>
           {car.price_includes && <p className="muted small">Включено: {car.price_includes}</p>}
           {salon && (
-            <div className="actions-row">
-              {salon.phone && <a className="btn btn-blue" href={`tel:${salon.phone.replace(/\s/g, "")}`}><PhoneIcon /> Позвонить</a>}
+            <div className="actions-row two">
+              {salon.phone && <a className="btn btn-gold" href={`tel:${salon.phone.replace(/\s/g, "")}`}><PhoneIcon /> Позвонить</a>}
               {salon.whatsapp && <a className="btn btn-green" href={waUrl(salon, msg)} target="_blank" rel="noreferrer"><WhatsAppIcon /> WhatsApp</a>}
             </div>
           )}
@@ -151,5 +156,6 @@ export default function CarPage() {
         </aside>
       </div>
     </div>
+    </>
   )
 }

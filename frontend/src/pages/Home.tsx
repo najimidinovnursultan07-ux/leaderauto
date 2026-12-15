@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { api, type QuickFilter, type Reel, type Salon } from '../api'
 import Catalog from '../components/Catalog'
 import Footer from '../components/Footer'
-import QuickFilters from '../components/QuickFilters'
 import Reels, { ReelViewer } from '../components/Reels'
 import SalonHeader from '../components/SalonHeader'
 
@@ -16,6 +15,12 @@ export default function Home() {
   const closeViewer = useCallback(() => setViewer(null), [])
   const [params, setParams] = useSearchParams()
   const quick = params.get('cat')
+  const { hash } = useLocation()
+
+  // Переход вида /#catalog с других страниц — прокрутить к блоку после загрузки
+  useEffect(() => {
+    if (salon && hash) setTimeout(() => document.querySelector(hash)?.scrollIntoView({ behavior: 'smooth' }), 350)
+  }, [salon, hash])
 
   useEffect(() => {
     api.salon().then(setSalon).catch(() => setError(true))
@@ -38,8 +43,7 @@ export default function Home() {
       <SalonHeader salon={salon} />
       <main>
         <Reels reels={reels} onOpen={setViewer} />
-        <QuickFilters filters={quickFilters} active={quick} onSelect={selectQuick} />
-        <Catalog quick={quick} quickFilters={quickFilters} />
+        <Catalog quick={quick} quickFilters={quickFilters} onQuick={selectQuick} />
       </main>
       <Footer salon={salon} />
       {viewer !== null && <ReelViewer reels={reels} start={viewer} onClose={closeViewer} />}
