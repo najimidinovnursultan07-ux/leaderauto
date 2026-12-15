@@ -41,7 +41,18 @@ const usd = (n: number) => '$' + n.toLocaleString('ru-RU')
 export default function Reels({ reels, onOpen }: { reels: Reel[]; onOpen: (i: number) => void }) {
   const [visible, setVisible] = useState(false)
   const [all, setAll] = useState(false)
+  const [cols, setCols] = useState(6)
   const sectionRef = useRef<HTMLElement>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+
+  // Сколько карточек помещается в одну строку при текущей ширине
+  useEffect(() => {
+    const el = gridRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setCols(getComputedStyle(el).gridTemplateColumns.split(' ').length))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [reels.length])
 
   useEffect(() => {
     const el = sectionRef.current
@@ -54,12 +65,13 @@ export default function Reels({ reels, onOpen }: { reels: Reel[]; onOpen: (i: nu
   if (!reels.length) return null
 
   return (
-    <section className="container reels-section" ref={sectionRef} id="video">
+    <section className="reels-band" ref={sectionRef} id="video">
+      <div className="container reels-section">
       <div className="reels-head">
         <h2>Видео из салона <span>{reels.length}</span></h2>
       </div>
-      <div className={`reels ${all ? 'all' : ''}`}>
-        {reels.map((r, i) => (
+      <div className="reels" ref={gridRef}>
+        {(all ? reels : reels.slice(0, cols)).map((r, i) => (
           <article key={r.id} className="reel" onClick={() => onOpen(i)}>
             <ReelPlayer reel={r} muted active={visible} />
             <span className="reel-play" aria-hidden>▶</span>
@@ -75,11 +87,12 @@ export default function Reels({ reels, onOpen }: { reels: Reel[]; onOpen: (i: nu
           </article>
         ))}
       </div>
-      {!all && reels.length > 4 && (
-        <button className={`reels-more ${reels.length <= 6 ? 'mobile-only' : ''}`} onClick={() => setAll(true)}>
-          Показать все видео
+      {reels.length > cols && (
+        <button className="reels-more" onClick={() => setAll((v) => !v)}>
+          {all ? 'Свернуть' : `Все видео · ${reels.length}`}
         </button>
       )}
+      </div>
     </section>
   )
 }
