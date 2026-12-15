@@ -181,6 +181,17 @@ export default function CarEdit() {
         </div>
 
         <div className="a-stack">
+          <Card title="Доставка из Китая">
+            <div className="a-form-grid one">
+              <Field label="Город в Китае"><input value={val('china_city')} onChange={(e) => set('china_city', e.target.value)} placeholder="Гуанчжоу" /></Field>
+              <div className="a-form-grid two">
+                <Field label="Куплено" error={errors.purchase_date}><input type="date" value={val('purchase_date')} onChange={(e) => set('purchase_date', e.target.value)} /></Field>
+                <Field label="Прибытие" error={errors.eta_date}><input type="date" value={val('eta_date')} onChange={(e) => set('eta_date', e.target.value)} /></Field>
+              </div>
+            </div>
+            {!isNew && car.id && <DeliveryEvents carId={car.id} events={car.delivery_events ?? []} onChange={(delivery_events) => setCar({ ...car, delivery_events })} />}
+          </Card>
+
           <Card title="Публикация" className="a-sticky">
             <div className="a-form-grid one">
               <Field label="На сайте">{sel('publish_state', PUBLISH)}</Field>
@@ -193,17 +204,6 @@ export default function CarEdit() {
               {!isNew && car.publish_state !== 'published' && <button type="button" className="a-btn block" disabled={busy} onClick={() => save(undefined, true)}>Сохранить и опубликовать</button>}
               {dirty && !isNew && <small className="a-muted">Есть несохранённые изменения</small>}
             </div>
-          </Card>
-
-          <Card title="Доставка из Китая">
-            <div className="a-form-grid one">
-              <Field label="Город в Китае"><input value={val('china_city')} onChange={(e) => set('china_city', e.target.value)} placeholder="Гуанчжоу" /></Field>
-              <div className="a-form-grid two">
-                <Field label="Куплено" error={errors.purchase_date}><input type="date" value={val('purchase_date')} onChange={(e) => set('purchase_date', e.target.value)} /></Field>
-                <Field label="Прибытие" error={errors.eta_date}><input type="date" value={val('eta_date')} onChange={(e) => set('eta_date', e.target.value)} /></Field>
-              </div>
-            </div>
-            {!isNew && car.id && <DeliveryEvents carId={car.id} events={car.delivery_events ?? []} onChange={(delivery_events) => setCar({ ...car, delivery_events })} />}
           </Card>
         </div>
       </div>
