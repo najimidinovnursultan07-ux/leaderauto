@@ -49,7 +49,12 @@ export default function Reels({ reels, onOpen }: { reels: Reel[]; onOpen: (i: nu
   useEffect(() => {
     const el = gridRef.current
     if (!el) return
-    const ro = new ResizeObserver(() => setCols(getComputedStyle(el).gridTemplateColumns.split(' ').length))
+    // минимальная ширина карточки и отступ — как в CSS (на телефоне меньше)
+    const ro = new ResizeObserver(() => {
+      const mobile = window.innerWidth <= 760
+      const min = mobile ? 140 : 190, gap = mobile ? 10 : 16
+      setCols(Math.max(1, Math.floor((el.clientWidth + gap) / (min + gap))))
+    })
     ro.observe(el)
     return () => ro.disconnect()
   }, [reels.length])
@@ -70,7 +75,8 @@ export default function Reels({ reels, onOpen }: { reels: Reel[]; onOpen: (i: nu
       <div className="reels-head">
         <h2>Видео из салона <span>{reels.length}</span></h2>
       </div>
-      <div className="reels" ref={gridRef}>
+      <div className="reels" ref={gridRef}
+        style={{ gridTemplateColumns: `repeat(${Math.min(cols, reels.length)}, minmax(0, ${reels.length < cols ? '300px' : '1fr'}))` }}>
         {(all ? reels : reels.slice(0, cols)).map((r, i) => (
           <article key={r.id} className="reel" onClick={() => onOpen(i)}>
             <ReelPlayer reel={r} muted active={visible} />
