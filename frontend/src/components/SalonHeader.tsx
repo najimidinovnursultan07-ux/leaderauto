@@ -66,7 +66,7 @@ export default function SalonHeader({ salon }: { salon: Salon }) {
 
   return (
     <header className="hero">
-      <div className="hero-cover" style={salon.cover ? { backgroundImage: `linear-gradient(rgba(10,10,12,.55), rgba(10,10,12,.75)), url(${salon.cover})` } : undefined}>
+      <div className={`hero-cover ${salon.cover ? 'has-photo' : ''}`} style={salon.cover ? { backgroundImage: `linear-gradient(rgba(10,10,12,.35), rgba(10,10,12,.05) 40%, rgba(10,10,12,.45)), url(${salon.cover})` } : undefined}>
         <div className="container hero-top">
           <Link to={token ? '/cabinet' : '/login'} className="pill glass">{token ? 'Мои заявки' : 'Личный кабинет'}</Link>
           <button className="icon-btn glass" onClick={share} aria-label="Поделиться"><ShareIcon /></button>
