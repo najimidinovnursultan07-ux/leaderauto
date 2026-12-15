@@ -76,7 +76,7 @@ export default function Reels({ reels, onOpen }: { reels: Reel[]; onOpen: (i: nu
         <h2>Видео из салона <span>{reels.length}</span></h2>
       </div>
       <div className="reels" ref={gridRef}
-        style={{ gridTemplateColumns: `repeat(${Math.min(cols, reels.length)}, minmax(0, ${reels.length < cols ? '300px' : '1fr'}))` }}>
+        style={{ gridTemplateColumns: `repeat(${Math.min(cols, reels.length)}, minmax(0, ${reels.length < cols ? (window.innerWidth <= 760 ? '170px' : '220px') : '1fr'}))` }}>
         {(all ? reels : reels.slice(0, cols)).map((r, i) => (
           <article key={r.id} className="reel" onClick={() => onOpen(i)}>
             <ReelPlayer reel={r} muted active={visible} />
