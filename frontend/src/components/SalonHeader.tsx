@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import type { Salon } from '../api'
+import { api, usd, type CarCard, type Salon } from '../api'
 import { useToken } from '../auth'
 import { CheckBadge, ClockIcon, PhoneIcon, PinIcon, RouteIcon, ShareIcon, WhatsAppIcon } from './Icons'
 
@@ -23,36 +23,58 @@ function plural(n: number, one: string, few: string, many: string) {
   return many
 }
 
-const CarIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M5 17h14M5 17a2 2 0 1 1-4 0v-4l2.5-6A2 2 0 0 1 5.4 6h13.2a2 2 0 0 1 1.9 1l2.5 6v4a2 2 0 1 1-4 0" /><path d="M3 13h18" /><circle cx="7" cy="17" r="2" /><circle cx="17" cy="17" r="2" />
-  </svg>
-)
-const TagIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z" /><circle cx="7.5" cy="7.5" r="1.5" />
-  </svg>
-)
-const SparkIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8" />
-  </svg>
-)
 const CopyIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
   </svg>
 )
 
+const Arrow = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+)
+
+/** Витрина: свежие машины из каталога (фото, если есть, иначе фирменная заглушка). */
+function Showcase({ cars }: { cars: CarCard[] }) {
+  if (!cars.length) return null
+  const [main, ...rest] = cars
+  const photo = main.photos[0]?.image
+  return (
+    <div className="hx-show">
+      <Link to={`/cars/${main.slug}`} className="hx-car main">
+        <div className={`hx-car-img ${photo ? '' : 'empty'}`}>
+          {photo ? <img src={photo} alt={main.title} /> : <span>{main.brand}</span>}
+          {main.is_new && <em>Новый</em>}
+        </div>
+        <div className="hx-car-body">
+          <div><small>{main.year} · {main.fuel_label}</small><b>{main.brand} {main.model}</b></div>
+          <strong>{usd(main.price_usd)}</strong>
+        </div>
+      </Link>
+      <div className="hx-mini">
+        {rest.slice(0, 2).map((c) => (
+          <Link key={c.id} to={`/cars/${c.slug}`} className="hx-car">
+            <div className={`hx-car-img ${c.photos[0] ? '' : 'empty'}`}>
+              {c.photos[0] ? <img src={c.photos[0].image} alt={c.title} /> : <span>{c.brand}</span>}
+            </div>
+            <div className="hx-car-body"><div><small>{c.year}</small><b>{c.brand} {c.model}</b></div><strong>{usd(c.price_usd)}</strong></div>
+          </Link>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export default function SalonHeader({ salon }: { salon: Salon }) {
   const token = useToken()
   const [copied, setCopied] = useState(false)
   const [logoFailed, setLogoFailed] = useState(false)
-  // Логотип из админки; если не загружен — файл public/logo.png
+  const [cars, setCars] = useState<CarCard[]>([])
   const logoSrc = logoFailed ? null : salon.logo || '/logo.png'
-  const { cars_total, brands_total, new_total } = salon.stats
+  const { cars_total, brands_total } = salon.stats
   const highlights = salon.highlights.split(',').map((s) => s.trim()).filter(Boolean)
   const initials = salon.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
+
+  useEffect(() => { api.cars(new URLSearchParams()).then((p) => setCars(p.results.slice(0, 3))).catch(() => {}) }, [])
 
   const share = async () => {
     const data = { title: salon.name, url: window.location.href }
@@ -65,58 +87,55 @@ export default function SalonHeader({ salon }: { salon: Salon }) {
   }
 
   return (
-    <header className="hero">
-      <div className="hero-cover" style={salon.cover ? { backgroundImage: `linear-gradient(rgba(10,10,12,.55), rgba(10,10,12,.75)), url(${salon.cover})` } : undefined}>
-        <div className="container hero-top">
-          <Link to={token ? '/cabinet' : '/login'} className="pill glass">{token ? 'Мои заявки' : 'Личный кабинет'}</Link>
-          <button className="icon-btn glass" onClick={share} aria-label="Поделиться"><ShareIcon /></button>
+    <header className="hx">
+      <nav className="container hx-nav">
+        <a href="#top" className="hx-brand">
+          <span className="hx-logo">{logoSrc ? <img src={logoSrc} alt="" onError={() => setLogoFailed(true)} /> : initials}</span>
+          <span>{salon.name}</span>
+        </a>
+        <div className="hx-links">
+          <a href="#catalog">Каталог</a>
+          <a href="#video">Видео</a>
+          <a href="#contacts">Контакты</a>
         </div>
+        <div className="hx-nav-right">
+          {salon.phone && <a className="hx-nav-phone" href={telUrl(salon.phone)}>{salon.phone}</a>}
+          <Link to={token ? '/cabinet' : '/login'} className="hx-cab">{token ? 'Мои заявки' : 'Кабинет'}</Link>
+          <button className="hx-icon" onClick={share} aria-label="Поделиться" title={copied ? 'Скопировано' : 'Поделиться'}><ShareIcon /></button>
+        </div>
+      </nav>
+
+      <div className="container hx-body" id="top">
+        <div className="hx-copy">
+          <div className="hx-tags">
+            {salon.verified && <span className="hx-verified"><CheckBadge size={14} /> Проверенный дилер</span>}
+            {salon.address && <span><PinIcon size={14} /> {salon.address}</span>}
+          </div>
+          <h1>Авто из Китая —<br /><em>в рассрочку без&nbsp;процентов</em></h1>
+          <p className="hx-lead">Мурабаха: цена фиксируется в договоре и не растёт — никаких процентов и штрафов. Каждую машину проверяем перед продажей.</p>
+          <div className="hx-cta">
+            <a href="#catalog" className="btn btn-gold hx-main-btn">Смотреть {cars_total} авто <Arrow /></a>
+            {salon.whatsapp && <a className="btn hx-wa" href={waUrl(salon)} target="_blank" rel="noreferrer"><WhatsAppIcon /> Написать</a>}
+            {salon.phone && <a className="btn hx-ghost hx-call" href={telUrl(salon.phone)} aria-label="Позвонить"><PhoneIcon /></a>}
+          </div>
+          <dl className="hx-facts">
+            <div><dt>{cars_total}</dt><dd>авто в наличии</dd></div>
+            <div><dt>{brands_total}</dt><dd>{plural(brands_total, 'марка', 'марки', 'марок')}</dd></div>
+            <div><dt>0%</dt><dd>переплаты</dd></div>
+          </dl>
+        </div>
+        <Showcase cars={cars} />
       </div>
 
       <div className="container">
-        <div className="profile-card">
-          <div className="profile-main">
-            <div className="profile-logo">
-              {logoSrc ? <img src={logoSrc} alt={salon.name} onError={() => setLogoFailed(true)} /> : <span>{initials}</span>}
-            </div>
-
-            <div className="profile-info">
-              <div className="profile-title">
-                <h1>{salon.name}</h1>
-                {salon.verified && <span className="badge-verified"><CheckBadge size={15} /> Проверенный дилер</span>}
-              </div>
-              {salon.slogan && <p className="profile-slogan">{salon.slogan}</p>}
-              <ul className="profile-meta">
-                {salon.address && <li><PinIcon size={16} /> {salon.address}</li>}
-                {salon.work_hours && <li><ClockIcon size={16} /> {salon.work_hours}</li>}
-              </ul>
-              {highlights.length > 0 && (
-                <ul className="profile-highlights">
-                  {highlights.map((h) => <li key={h}>{h}</li>)}
-                </ul>
-              )}
-              <div className="profile-stats">
-                <a href="#catalog"><CarIcon /><b>{cars_total}</b> в наличии</a>
-                <a href="#catalog"><TagIcon /><b>{brands_total}</b> {plural(brands_total, 'марка', 'марки', 'марок')}</a>
-                {new_total > 0 && <a href="#catalog"><SparkIcon /><b>{new_total}</b> {plural(new_total, 'новое авто', 'новых авто', 'новых авто')}</a>}
-              </div>
-            </div>
-
-            <div className="profile-actions">
-              <div className="actions-row">
-                {salon.phone && <a className="btn btn-gold" href={telUrl(salon.phone)}><PhoneIcon /> Позвонить</a>}
-                {salon.whatsapp && <a className="btn btn-green" href={waUrl(salon)} target="_blank" rel="noreferrer"><WhatsAppIcon /> WhatsApp</a>}
-              </div>
-              <a className="btn btn-outline" href={routeUrl(salon)} target="_blank" rel="noreferrer"><RouteIcon /> Построить маршрут</a>
-              {salon.phone && (
-                <div className="profile-phone">
-                  <a href={telUrl(salon.phone)}>{salon.phone}</a>
-                  <button onClick={copyPhone} aria-label="Скопировать номер" title="Скопировать номер">{copied ? '✓' : <CopyIcon />}</button>
-                </div>
-              )}
-            </div>
+        <div className="hx-info" id="contacts">
+          {highlights.length > 0 && <ul className="hx-hl">{highlights.map((h) => <li key={h}>{h}</li>)}</ul>}
+          <div className="hx-contacts">
+            {salon.work_hours && <span><ClockIcon size={16} /> {salon.work_hours}</span>}
+            <a href={routeUrl(salon)} target="_blank" rel="noreferrer"><RouteIcon size={16} /> Маршрут</a>
+            {salon.phone && <span className="hx-phone"><a href={telUrl(salon.phone)}>{salon.phone}</a>
+              <button onClick={copyPhone} aria-label="Скопировать номер">{copied ? '✓' : <CopyIcon />}</button></span>}
           </div>
-
         </div>
       </div>
     </header>
