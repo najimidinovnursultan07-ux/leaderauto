@@ -14,7 +14,7 @@ export default function Home() {
   const [error, setError] = useState(false)
   const [viewer, setViewer] = useState<number | null>(null)
   const closeViewer = useCallback(() => setViewer(null), [])
-  const [params, setParams] = useSearchParams()
+  const [, setParams] = useSearchParams()
   const { hash, key } = useLocation()
   const returned = useNavigationType() === 'POP' && key !== 'default' // кнопка «Назад»: место на странице вернёт браузер
 
