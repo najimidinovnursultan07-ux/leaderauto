@@ -382,3 +382,6 @@ aside.cab-col { position: sticky; top: 16px; }
   .cab-card { grid-template-columns: 84px 1fr; gap: 14px; padding: 14px; }
   .cab-card-foot .btn { width: 100%; }
 }
+
+.cab-created { margin: 0 0 14px; padding: 14px 18px; border-radius: 16px; background: #eef8f1; border: 1px solid #cfe9d8; line-height: 1.5; }
+.cab-created b { color: #137a40; }

@@ -3,75 +3,27 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, usd, type CarCard, type CarDetail, type Salon } from '../api'
 import { CarCardView } from '../components/Catalog'
 import { PhoneIcon, WhatsAppIcon } from '../components/Icons'
+import { MurabahaFields, useMurabaha } from '../components/Murabaha'
 import { waUrl } from '../components/SalonHeader'
 import SiteBar from '../components/SiteBar'
 
-type Calc = { markup: number; total: number; monthly: number; financed: number }
-type Config = { terms: number[]; min_down_payment_percent: number }
-
 function MurabahaCalc({ price, slug }: { price: number; slug: string }) {
   const navigate = useNavigate()
-  const [cfg, setCfg] = useState<Config | null>(null)
-  const [term, setTerm] = useState(12)
-  const [down, setDown] = useState(0)
-  const [res, setRes] = useState<Calc | null>(null)
-  const [err, setErr] = useState('')
-
-  useEffect(() => {
-    fetch('/api/murabaha/config/').then((r) => r.json()).then((c: Config) => {
-      setCfg(c)
-      setTerm(c.terms.includes(12) ? 12 : c.terms[0])
-      setDown(Math.ceil((price * c.min_down_payment_percent) / 100))
-    })
-  }, [price])
-
-  useEffect(() => {
-    if (!cfg) return
-    const t = setTimeout(() => {
-      fetch('/api/murabaha/calculate/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ price, down_payment: down, term_months: term }),
-      })
-        .then(async (r) => {
-          const d = await r.json()
-          if (r.ok) { setRes(d); setErr('') } else { setRes(null); setErr(Object.values(d).flat().join(' ')) }
-        })
-    }, 250)
-    return () => clearTimeout(t)
-  }, [cfg, price, down, term])
-
-  if (!cfg) return null
+  const m = useMurabaha(price)
+  if (!m.cfg) return null
   return (
     <div className="calc">
       <h3>Мурабаха без процентов <small>рассчитайте платёж</small></h3>
-      <label>Срок
-        <div className="term-row">
-          {cfg.terms.map((t) => (
-            <button key={t} className={`term ${t === term ? 'active' : ''}`} onClick={() => setTerm(t)}>{t} мес</button>
-          ))}
-        </div>
-      </label>
-      <div className="down">
-        <div className="down-head"><span>Первый взнос</span><b>{usd(down)} <small>· {Math.round((down / price) * 100)}%</small></b></div>
-        <input type="range" min={Math.ceil((price * cfg.min_down_payment_percent) / 100)} max={Math.round(price * 0.9)} step={100}
-          value={down} onChange={(e) => setDown(Number(e.target.value))} />
-        <div className="down-chips">
-          {[cfg.min_down_payment_percent, 40, 50, 70].filter((v, i, a) => v >= cfg.min_down_payment_percent && a.indexOf(v) === i).map((pc) => (
-            <button key={pc} className={Math.round((down / price) * 100) === pc ? 'on' : ''} onClick={() => setDown(Math.ceil((price * pc) / 100))}>{pc}%</button>
-          ))}
-          <input type="number" value={down} min={0} max={price} onChange={(e) => setDown(Number(e.target.value))} aria-label="Сумма взноса" />
-        </div>
-      </div>
-      {err && <p className="error">{err}</p>}
-      {res && (
-        <dl className="calc-result">
-          <div><dt>Ежемесячно</dt><dd className="big">{usd(res.monthly)}</dd></div>
-          <div><dt>Наценка салона (фиксированная)</dt><dd>{usd(res.markup)}</dd></div>
-          <div><dt>Итоговая стоимость</dt><dd>{usd(res.total)}</dd></div>
+      <MurabahaFields price={price} m={m} />
+      {m.err && <p className="error">{m.err}</p>}
+      {m.res && (
+        <dl className={`calc-result ${m.ready ? '' : 'stale'}`}>
+          <div><dt>Ежемесячно</dt><dd className="big">{usd(m.res.monthly)}</dd></div>
+          <div><dt>Наценка салона (фиксированная)</dt><dd>{usd(m.res.markup)}</dd></div>
+          <div><dt>Итоговая стоимость</dt><dd>{usd(m.res.total)}</dd></div>
         </dl>
       )}
-      <button className="btn btn-gold wide" disabled={!res} onClick={() => navigate(`/apply/${slug}?term=${term}&down=${down}`)}>Оформить мурабаху</button>
+      <button className="btn btn-gold wide" disabled={!m.res} onClick={() => navigate(`/apply/${slug}?term=${m.term}&down=${m.down}`)}>Оформить мурабаху</button>
       <button className="btn btn-outline wide" onClick={() => navigate(`/apply/${slug}?kind=cash`)}>Купить сразу</button>
     </div>
   )

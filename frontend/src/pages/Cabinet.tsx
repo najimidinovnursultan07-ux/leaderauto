@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Link, Navigate, NavLink, useParams } from 'react-router-dom'
+import { Link, Navigate, NavLink, useLocation, useParams } from 'react-router-dom'
 import { api, usd, type Salon } from '../api'
 import { authFetch, openPrivateFile, useToken, type AppDetail, type AppListItem } from '../auth'
 import { PhoneIcon, PinIcon, WhatsAppIcon } from '../components/Icons'
@@ -467,6 +467,7 @@ function Schedule({ items }: { items: AppDetail['schedule'] }) {
 export function CabinetDetail() {
   const guard = useLoginGuard()
   const { id = '' } = useParams()
+  const created = !!(useLocation().state as { created?: boolean } | null)?.created
   const [app, setApp] = useState<AppDetail | null>(null)
   const [salon, setSalon] = useState<Salon | null>(null)
   const [notFound, setNotFound] = useState(false)
@@ -522,6 +523,7 @@ export function CabinetDetail() {
       </header>
 
       <main className="cab-wrap cab-body">
+        {created && app.status !== 'cancelled' && <p className="cab-created" role="status"><b>✓ Заявка отправлена.</b> Менеджер свяжется с вами. Документы можно загрузить прямо сейчас.</p>}
         {!main && (
           <div className={`cab-callout tone-${ns.tone}`}>
             <div>
