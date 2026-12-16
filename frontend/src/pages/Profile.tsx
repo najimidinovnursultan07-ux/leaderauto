@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api, type Salon } from '../api'
-import { authFetch, setToken, type Profile } from '../auth'
+import { authFetch, setToken, type AppListItem, type Profile } from '../auth'
 import { PhoneIcon, WhatsAppIcon } from '../components/Icons'
 import { telUrl, waUrl } from '../components/SalonHeader'
-import { TopBar, useLoginGuard } from './Cabinet'
+import { nextStep, TopBar, useLoginGuard } from './Cabinet'
 import './login.css'
 
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0] ?? '').join('').toUpperCase()
@@ -25,6 +25,8 @@ export default function ProfilePage() {
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState('')
+  const [edit, setEdit] = useState(false)
+  const [apps, setApps] = useState<AppListItem[] | null>(null)
 
   const load = () => {
     setState('loading')
@@ -33,6 +35,7 @@ export default function ProfilePage() {
       setSaved(d.profile)
       setName(d.profile?.full_name ?? '')
       setInn(d.profile?.inn ?? '')
+      setEdit(!d.profile?.full_name)
       setState('ready')
     }).catch(() => setState('failed'))
   }
@@ -41,6 +44,7 @@ export default function ProfilePage() {
     if (guard) return
     document.title = 'Мой профиль — LeaderAuto'
     load()
+    authFetch<AppListItem[]>('applications/').then(setApps).catch(() => {})
     api.salon().then(setSalon).catch(() => {})
   }, [!!guard])
 
@@ -55,9 +59,13 @@ export default function ProfilePage() {
     setBusy(true); setError(''); setDone(false)
     try {
       const p = await authFetch<Profile>('me/', { method: 'PUT', body: { full_name: name, inn } })
-      setSaved(p); setName(p.full_name); setInn(p.inn); setDone(true)
+      setSaved(p); setName(p.full_name); setInn(p.inn); setDone(true); setEdit(false)
     } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
+
+  const openEdit = () => { setDone(false); setError(''); setEdit(true) }
+  const cancel = () => { setName(saved?.full_name ?? ''); setInn(saved?.inn ?? ''); setError(''); setEdit(false) }
+  const active = apps?.filter((a) => !['closed', 'rejected', 'cancelled'].includes(a.status)) ?? []
 
   const logout = async () => {
     await authFetch('auth/logout/', { method: 'POST' }).catch(() => {})
@@ -88,35 +96,55 @@ export default function ProfilePage() {
             <button className="btn btn-gold" onClick={load}>Повторить</button>
           </section>
         ) : (
-          <form className="cab-panel pf-form" onSubmit={save}>
-            <div><h2>Личные данные</h2><p className="cab-sub">Подставляются в заявку и договор. Укажите как в паспорте.</p></div>
-            <label className="lg-field"><span>Фамилия Имя Отчество</span>
-              <input value={name} autoComplete="name" onChange={(e) => { setName(e.target.value); setDone(false) }} placeholder="Асанов Бакыт Тологонович" />
-            </label>
-            <label className="lg-field"><span>ИНН <small>— 14 цифр, нужен для договора</small></span>
-              <input inputMode="numeric" maxLength={14} value={inn} onChange={(e) => { setInn(e.target.value.replace(/\D/g, '')); setDone(false) }} />
-              {!innOk && <small className="cab-sub">Введено {inn.length} из 14 цифр</small>}
-            </label>
-            <label className="lg-field"><span>Телефон <small>— по нему вы входите в кабинет</small></span>
-              <input value={prettyPhone(phone)} readOnly disabled />
-            </label>
-            {error && <p className="error">{error}</p>}
-            <button className="btn btn-gold wide" disabled={busy || !dirty || !nameOk || !innOk}>
-              {busy ? 'Сохраняем…' : done && !dirty ? 'Сохранено ✓' : 'Сохранить'}
-            </button>
-            <p className="cab-sub">Уже сформированные договоры не меняются.</p>
-          </form>
+          <section className="cab-panel">
+            <div className="pf-head">
+              <h2>Личные данные</h2>
+              {!edit && <button className="pf-edit" onClick={openEdit}>Изменить</button>}
+            </div>
+            {edit ? (
+              <form className="pf-form" onSubmit={save}>
+                <label className="lg-field"><span>Фамилия Имя Отчество <small>— как в паспорте</small></span>
+                  <input autoFocus value={name} autoComplete="name" onChange={(e) => setName(e.target.value)} placeholder="Асанов Бакыт Тологонович" />
+                </label>
+                <label className="lg-field"><span>ИНН <small>— 14 цифр из паспорта</small></span>
+                  <input inputMode="numeric" maxLength={14} value={inn} onChange={(e) => setInn(e.target.value.replace(/\D/g, ''))} />
+                  {!innOk && <small className="cab-sub">Введено {inn.length} из 14 цифр</small>}
+                </label>
+                {error && <p className="error">{error}</p>}
+                <div className="pf-actions">
+                  <button className="btn btn-gold" disabled={busy || !dirty || !nameOk || !innOk}>{busy ? 'Сохраняем…' : 'Сохранить'}</button>
+                  {saved?.full_name && <button type="button" className="btn btn-outline" onClick={cancel}>Отмена</button>}
+                </div>
+              </form>
+            ) : (
+              <dl className="pf-data">
+                <div><dt>ФИО</dt><dd>{saved?.full_name}</dd></div>
+                <div><dt>ИНН</dt><dd>{saved?.inn || <button className="cab-link" onClick={openEdit}>Добавить</button>}</dd></div>
+                <div><dt>Телефон для входа</dt><dd>{prettyPhone(phone)}</dd></div>
+              </dl>
+            )}
+            <p className="cab-sub pf-note" role="status">{done && !edit ? <b>Сохранено ✓</b> : 'Эти данные подставляются в заявку и договор.'}</p>
+          </section>
         )}
 
         <aside className="pf-side">
-          <section className="cab-panel">
-            <h2>Разделы</h2>
-            <nav className="pf-links">
-              <Link to="/cabinet">Мои заявки <span>→</span></Link>
-              <Link to="/#catalog">Каталог автомобилей <span>→</span></Link>
-              <Link to="/#how">Как проходит покупка <span>→</span></Link>
-            </nav>
-          </section>
+          {apps && (
+            <section className="cab-panel">
+              <h2>Мои заявки</h2>
+              <nav className="pf-links">
+                {active.slice(0, 3).map((a) => {
+                  const step = nextStep(a.status)
+                  return (
+                    <Link key={a.id} to={`/cabinet/${a.id}`}>
+                      <div><b>{a.car_title}</b><small className={step.tone === 'action' ? 'now' : ''}>{step.title}</small></div><span>→</span>
+                    </Link>
+                  )
+                })}
+                {active.length === 0 && <Link to="/#catalog"><div><b>Выбрать автомобиль</b><small>Сейчас нет открытых заявок</small></div><span>→</span></Link>}
+                {apps.length > Math.min(active.length, 3) && <Link to="/cabinet"><div><b>Все заявки</b></div><span>{apps.length} →</span></Link>}
+              </nav>
+            </section>
+          )}
           {salon && (salon.phone || salon.whatsapp) && (
             <section className="cab-panel">
               <h2>Нужна помощь?</h2>
@@ -127,7 +155,7 @@ export default function ProfilePage() {
               </div>
             </section>
           )}
-          <button className="pf-logout" onClick={logout}>Выйти на всех устройствах</button>
+          <button className="pf-logout" onClick={logout}>Выйти из кабинета</button>
         </aside>
       </main>
     </div>

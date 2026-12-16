@@ -23,6 +23,8 @@
   transition: background .15s;
 }
 .cab-ghost:hover { background: rgba(230, 201, 135, .16); }
+.cab-ghost { white-space: nowrap; }
+.cab-ghost.active { background: var(--gold-light); border-color: var(--gold-light); color: #1a1408; }
 
 .cab-eyebrow { display: inline-block; color: var(--gold-light); font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
 .cab-hello { padding: 22px 0 6px; }
@@ -316,4 +318,28 @@ aside.cab-col { position: sticky; top: 16px; }
   .cab-top nav { gap: 5px; }
   .cab-ghost { height: 34px; padding: 0 10px; font-size: 13px; }
   .pf-ava { width: 60px; height: 60px; font-size: 21px; }
+}
+.pf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.pf-head h2 { margin: 0; }
+.pf-edit { height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font-weight: 700; font-size: 14px; color: var(--gold-dark); cursor: pointer; }
+.pf-edit:hover { border-color: var(--gold); background: #fdfaf2; }
+.pf-data { margin: 0; }
+.pf-data div { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 4px 16px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.pf-data dt { color: var(--muted); font-weight: 500; }
+.pf-data dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.pf-form { padding-top: 12px; }
+.pf-actions { display: flex; gap: 10px; }
+.pf-actions .btn { flex: 1; }
+.pf-note { margin: 16px 0 0; }
+.pf-note b { color: #137a40; }
+.pf-links a { align-items: center; gap: 12px; }
+.pf-links small { display: block; margin-top: 2px; color: var(--muted); font-weight: 500; font-size: 13px; }
+.pf-links small.now { color: var(--gold-dark); font-weight: 700; }
+.pf-links a > span { flex: none; }
+.pf-logout { background: none; border: 0; justify-self: center; padding: 0 20px; }
+.pf-logout:hover { text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 560px) {
+  .pf-data div { grid-template-columns: 1fr; padding: 13px 0; }
+  .pf-data dt { font-size: 13px; }
+  .cab-top .cab-ghost { height: 38px; padding: 0 13px; font-size: 14px; }
 }

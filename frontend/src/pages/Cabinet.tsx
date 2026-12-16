@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Link, Navigate, NavLink, useParams } from 'react-router-dom'
 import { api, usd, type Salon } from '../api'
-import { authFetch, openPrivateFile, setToken, useToken, type AppDetail, type AppListItem, type Profile } from '../auth'
+import { authFetch, openPrivateFile, useToken, type AppDetail, type AppListItem, type Profile } from '../auth'
 import { PhoneIcon, PinIcon, WhatsAppIcon } from '../components/Icons'
 import OtpInput from '../components/OtpInput'
 import './cabinet.css'
@@ -18,7 +18,7 @@ const isStopped = (status: string) => ['rejected', 'cancelled'].includes(status)
 
 type Tone = 'action' | 'wait' | 'ok' | 'stop'
 /** Что сейчас происходит с заявкой и чего ждём от клиента. */
-function nextStep(status: string): { tone: Tone; title: string; text: string } {
+export function nextStep(status: string): { tone: Tone; title: string; text: string } {
   switch (status) {
     case 'new':
     case 'assigned':
@@ -56,18 +56,13 @@ export function useLoginGuard() {
 }
 
 export function TopBar({ back }: { back?: ReactNode }) {
-  const logout = async () => {
-    await authFetch('auth/logout/', { method: 'POST' }).catch(() => {})
-    setToken(null)
-  }
   return (
     <div className="cab-top">
       {back ?? <Link to="/" className="cab-logo"><img src="/logo.png" alt="" /><span>Leader Auto</span></Link>}
       <nav>
         <Link to="/#catalog" className="cab-ghost">Каталог</Link>
-        <Link to="/cabinet" className="cab-ghost">Заявки</Link>
-        <Link to="/profile" className="cab-ghost">Профиль</Link>
-        <button className="cab-ghost" onClick={logout}>Выйти</button>
+        <NavLink to="/cabinet" className="cab-ghost">Заявки</NavLink>
+        <NavLink to="/profile" className="cab-ghost">Профиль</NavLink>
       </nav>
     </div>
   )
@@ -465,7 +460,7 @@ export function CabinetDetail() {
     <div className="cab">
       <header className="cab-hero detail">
         <div className="cab-wrap">
-          <TopBar back={<Link to="/cabinet" className="cab-ghost">← Мои заявки</Link>} />
+          <TopBar back={<Link to="/cabinet" className="cab-ghost">← Назад</Link>} />
           <div className="cab-detail-head">
             <CarThumb src={app.car_photo} title={app.car_title} className="big" />
             <div>
