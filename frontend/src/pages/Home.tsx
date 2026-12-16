@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom'
 import { api, cached, remember, type QuickFilter, type Reel, type Salon } from '../api'
 import Catalog from '../components/Catalog'
 import Footer from '../components/Footer'
@@ -15,12 +15,13 @@ export default function Home() {
   const [viewer, setViewer] = useState<number | null>(null)
   const closeViewer = useCallback(() => setViewer(null), [])
   const [params, setParams] = useSearchParams()
-  const quick = params.get('cat')
-  const { hash } = useLocation()
+  const { hash, key } = useLocation()
+  const returned = useNavigationType() === 'POP' && key !== 'default' // кнопка «Назад»: место на странице вернёт браузер
 
   // Переход вида /#catalog с других страниц — прокрутить к блоку после загрузки
   useEffect(() => {
-    if (salon && hash) setTimeout(() => document.querySelector(hash)?.scrollIntoView({ behavior: 'smooth' }), 350)
+    if (salon && hash && !returned) setTimeout(() => document.querySelector(hash)?.scrollIntoView({ behavior: 'smooth' }), 350)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [salon, hash])
 
   const load = useCallback(() => {
@@ -39,11 +40,9 @@ export default function Home() {
     return () => clearTimeout(t)
   }, [salon])
 
-  const selectQuick = (slug: string | null) => {
-    const next = new URLSearchParams(params)
-    if (slug) next.set('cat', slug); else next.delete('cat')
-    setParams(next, { replace: true, preventScrollReset: true })
-    if (slug) document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' })
+  const showInStock = () => {
+    setParams({ status: 'in_stock' }, { replace: true, preventScrollReset: true })
+    document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' })
   }
 
   if (!salon) return (
@@ -56,10 +55,10 @@ export default function Home() {
 
   return (
     <>
-      <SalonHeader salon={salon} />
+      <SalonHeader salon={salon} onInStock={showInStock} />
       <main>
         <Reels reels={reels} onOpen={setViewer} />
-        <Catalog quick={quick} quickFilters={quickFilters} onQuick={selectQuick} />
+        <Catalog quickFilters={quickFilters} salon={salon} />
         <HowToBuy salon={salon} />
       </main>
       <Footer salon={salon} />

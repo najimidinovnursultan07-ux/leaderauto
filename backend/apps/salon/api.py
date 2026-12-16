@@ -21,6 +21,7 @@ class SalonView(APIView):
         cars = public_cars()
         data["stats"] = {
             "cars_total": cars.count(),
+            "in_stock": cars.filter(status="in_stock").count(),
             "brands_total": cars.values("brand").distinct().count(),
             "new_total": cars.filter(is_new=True).count(),
         }

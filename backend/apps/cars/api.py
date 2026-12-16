@@ -1,3 +1,5 @@
+import math
+
 from rest_framework.permissions import AllowAny
 import django_filters
 from rest_framework import generics, serializers
@@ -29,16 +31,30 @@ class CarListSerializer(serializers.ModelSerializer):
     fuel_label = serializers.CharField(source="get_fuel_display")
     transmission_label = serializers.CharField(source="get_transmission_display")
     status_label = serializers.CharField(source="get_status_display")
+    monthly_from = serializers.SerializerMethodField()
 
     class Meta:
         model = Car
         fields = (
             "id", "slug", "title", "brand", "model", "trim", "year", "mileage_km", "fuel", "fuel_label",
-            "transmission_label", "price_usd", "is_taxi", "is_new", "status", "status_label", "photos",
+            "transmission_label", "price_usd", "monthly_from", "is_taxi", "is_new", "status", "status_label", "photos",
         )
 
     def get_title(self, obj):
         return f"{obj.brand.name} {obj.model.name}"
+
+    def get_monthly_from(self, obj):
+        """Самый маленький платёж в рассрочку: минимальный взнос и самый длинный срок."""
+        from apps.murabaha.models import MurabahaSettings
+
+        if "murabaha" not in self.context:  # настройки читаем один раз на весь список
+            self.context["murabaha"] = MurabahaSettings.get()
+        cfg = self.context["murabaha"]
+        terms = [t for t in cfg.terms() if t > 0]
+        if not terms:
+            return None
+        down = math.ceil(obj.price_usd * cfg.min_down_payment_percent / 100)
+        return cfg.calculate(obj.price_usd, down, max(terms))["monthly"]
 
 
 class CarDetailSerializer(CarListSerializer):
@@ -70,8 +86,10 @@ class CarFilter(django_filters.FilterSet):
         fields = ("fuel", "transmission", "drive", "body", "status", "is_taxi")
 
     def filter_quick(self, qs, name, value):
-        qf = QuickFilter.objects.filter(slug=value, is_active=True).first()
-        return qf.apply(qs) if qf else qs
+        # Несколько кнопок через запятую: «Для такси» вместе с ценой
+        for qf in QuickFilter.objects.filter(slug__in=value.split(","), is_active=True):
+            qs = qf.apply(qs)
+        return qs
 
 
 SORTS = {"new": "-created_at", "cheap": "price_usd", "expensive": "-price_usd", "year": "-year"}

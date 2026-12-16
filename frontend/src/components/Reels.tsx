@@ -52,7 +52,7 @@ export default function Reels({ reels, onOpen }: { reels: Reel[]; onOpen: (i: nu
     // минимальная ширина карточки и отступ — как в CSS (на телефоне меньше)
     const ro = new ResizeObserver(() => {
       const mobile = window.innerWidth <= 760
-      const min = mobile ? 140 : 190, gap = mobile ? 10 : 16
+      const min = mobile ? 100 : 190, gap = mobile ? 8 : 16
       setCols(Math.max(1, Math.floor((el.clientWidth + gap) / (min + gap))))
     })
     ro.observe(el)
@@ -74,9 +74,10 @@ export default function Reels({ reels, onOpen }: { reels: Reel[]; onOpen: (i: nu
       <div className="container reels-section">
       <div className="reels-head">
         <h2>Видео из салона <span>{reels.length}</span></h2>
+        {reels.length > cols && <button className="reels-more" onClick={() => setAll((v) => !v)}>{all ? 'Свернуть' : 'Все видео'}</button>}
       </div>
       <div className="reels" ref={gridRef}
-        style={{ gridTemplateColumns: `repeat(${Math.min(cols, reels.length)}, minmax(0, ${reels.length < cols ? (window.innerWidth <= 760 ? '170px' : '220px') : '1fr'}))` }}>
+        style={{ gridTemplateColumns: `repeat(${Math.min(cols, reels.length)}, minmax(0, ${reels.length < cols ? (window.innerWidth <= 760 ? '150px' : '220px') : '1fr'}))` }}>
         {(all ? reels : reels.slice(0, cols)).map((r, i) => (
           <article key={r.id} className="reel" onClick={() => onOpen(i)}>
             <ReelPlayer reel={r} muted active={visible} />
@@ -93,11 +94,6 @@ export default function Reels({ reels, onOpen }: { reels: Reel[]; onOpen: (i: nu
           </article>
         ))}
       </div>
-      {reels.length > cols && (
-        <button className="reels-more" onClick={() => setAll((v) => !v)}>
-          {all ? 'Свернуть' : `Все видео · ${reels.length}`}
-        </button>
-      )}
       </div>
     </section>
   )

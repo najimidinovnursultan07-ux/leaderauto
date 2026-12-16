@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, usd, type CarCard, type CarDetail, type Salon } from '../api'
-import { CarCardView } from '../components/Catalog'
+import { CarCardView, catalogUrl } from '../components/Catalog'
 import { PhoneIcon, WhatsAppIcon } from '../components/Icons'
 import { MurabahaFields, useMurabaha } from '../components/Murabaha'
 import { waUrl } from '../components/SalonHeader'
@@ -128,7 +128,7 @@ function CarView({ slug }: { slug: string }) {
     <SiteBar />
     <div className="container car-page">
       <div className="car-top">
-        <Link to="/#catalog" className="back">← Все автомобили</Link>
+        <Link to={catalogUrl()} className="back">← Все автомобили</Link>
         <button className="share-btn" onClick={share}>{shared ? 'Ссылка скопирована ✓' : 'Поделиться'}</button>
       </div>
       <div className="car-layout">

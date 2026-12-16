@@ -18,7 +18,7 @@ export type Salon = {
   instagram: string
   work_hours: string
   gis_url: string
-  stats: { cars_total: number; brands_total: number; new_total: number }
+  stats: { cars_total: number; in_stock?: number; brands_total: number; new_total: number }
 }
 
 export type Reel = {
@@ -56,6 +56,7 @@ export type CarCard = {
   fuel_label: string
   transmission_label: string
   price_usd: number
+  monthly_from?: number | null
   is_taxi: boolean
   is_new: boolean
   status: string

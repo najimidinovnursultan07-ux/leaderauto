@@ -44,24 +44,19 @@ const TagIcon = () => (
     <path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z" /><circle cx="7.5" cy="7.5" r="1.5" />
   </svg>
 )
-const SparkIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8" />
-  </svg>
-)
 const CopyIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
   </svg>
 )
 
-export default function SalonHeader({ salon }: { salon: Salon }) {
+export default function SalonHeader({ salon, onInStock }: { salon: Salon; onInStock: () => void }) {
   const token = useToken()
   const [copied, setCopied] = useState(false)
   const [logoFailed, setLogoFailed] = useState(false)
   // Логотип из админки; если не загружен — файл public/logo.png
   const logoSrc = logoFailed ? null : salon.logo || '/logo.png'
-  const { cars_total, brands_total, new_total } = salon.stats
+  const { cars_total, brands_total, in_stock } = salon.stats
   const highlights = salon.highlights.split(',').map((s) => s.trim()).filter(Boolean)
   const hours = openState(salon.work_hours)
   const initials = salon.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
@@ -100,7 +95,7 @@ export default function SalonHeader({ salon }: { salon: Salon }) {
               {salon.slogan && <p className="profile-slogan">{salon.slogan}</p>}
               <ul className="profile-meta">
                 {salon.address && <li><PinIcon size={16} /> {salon.address}</li>}
-                {salon.work_hours && <li><ClockIcon size={16} /> {salon.work_hours}</li>}
+                {salon.work_hours && <li className={hours ? 'full-hours' : ''}><ClockIcon size={16} /> {salon.work_hours}</li>}
                 {hours && <li className={`open-now ${hours.open ? 'on' : ''}`}><i />{hours.text}</li>}
               </ul>
               {highlights.length > 0 && (
@@ -109,9 +104,9 @@ export default function SalonHeader({ salon }: { salon: Salon }) {
                 </ul>
               )}
               <div className="profile-stats">
-                <a href="#catalog"><CarIcon /><b>{cars_total}</b> в наличии</a>
+                <a href="#catalog"><CarIcon /><b>{cars_total}</b> авто</a>
+                {!!in_stock && <button onClick={onInStock}><CheckBadge size={16} /><b>{in_stock}</b> в наличии</button>}
                 <a href="#catalog"><TagIcon /><b>{brands_total}</b> {plural(brands_total, 'марка', 'марки', 'марок')}</a>
-                {new_total > 0 && <a href="#catalog"><SparkIcon /><b>{new_total}</b> {plural(new_total, 'новое авто', 'новых авто', 'новых авто')}</a>}
               </div>
             </div>
 
