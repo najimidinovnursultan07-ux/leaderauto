@@ -52,7 +52,7 @@
   background-image: radial-gradient(120% 40% at 0 0, rgba(201, 164, 92, .14), transparent 60%);
 }
 .a-brand { display: flex; align-items: center; gap: 12px; padding: 4px 8px 18px; border-bottom: 1px solid #26262b; margin-bottom: 10px; }
-.a-brand img { width: 44px; height: 44px; border-radius: 12px; object-fit: cover; box-shadow: 0 0 0 1px rgba(201, 164, 92, .5); }
+.a-brand img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px rgba(201, 164, 92, .5); }
 .a-brand b { display: block; color: var(--a-gold-l); font-size: 16px; letter-spacing: .02em; }
 .a-brand small { color: #8a857b; margin: 0; }
 .a-nav-group { margin: 12px 0 4px; }
@@ -367,7 +367,7 @@ a.a-list-row:hover { background: #faf8f4; }
   background: var(--a-side); color: #cfcac0; padding: 64px; display: flex; flex-direction: column; justify-content: center;
   background-image: radial-gradient(80% 60% at 0 0, rgba(201, 164, 92, .25), transparent 60%), radial-gradient(60% 50% at 100% 100%, rgba(201, 164, 92, .12), transparent 60%);
 }
-.a-login-art img { width: 120px; height: 120px; border-radius: 24px; box-shadow: 0 0 0 1px rgba(201, 164, 92, .5), 0 20px 50px rgba(0, 0, 0, .5); margin-bottom: 32px; }
+.a-login-art img { width: 120px; height: 120px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(201, 164, 92, .5), 0 20px 50px rgba(0, 0, 0, .5); margin-bottom: 32px; }
 .a-login-art h2 { color: var(--a-gold-l); font-size: 34px; font-weight: 800; margin: 0 0 12px; }
 .a-login-art p { font-size: 16px; line-height: 1.6; max-width: 420px; margin: 0 0 28px; }
 .a-login-art ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
@@ -393,7 +393,7 @@ a.a-list-row:hover { background: #faf8f4; }
   .a-topbar { display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 50; background: var(--a-side); color: #fff; padding: 10px 14px; }
   .a-topbar .a-icon-btn { color: var(--a-gold-l); }
   .a-topbar-brand { flex: 1; display: flex; align-items: center; gap: 10px; font-weight: 800; color: var(--a-gold-l); }
-  .a-topbar-brand img { width: 30px; height: 30px; border-radius: 8px; }
+  .a-topbar-brand img { width: 30px; height: 30px; border-radius: 50%; }
   .a-content { padding: 20px 14px 48px; }
   .a-pagehead h1 { font-size: 22px; }
   .a-login { grid-template-columns: 1fr; }
