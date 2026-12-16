@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, useParams } from 'react-router-dom'
 import { api, usd, type Salon } from '../api'
-import { authFetch, openPrivateFile, useToken, type AppDetail, type AppListItem, type Profile } from '../auth'
+import { authFetch, openPrivateFile, useToken, type AppDetail, type AppListItem } from '../auth'
 import { PhoneIcon, PinIcon, WhatsAppIcon } from '../components/Icons'
 import OtpInput from '../components/OtpInput'
 import { routeUrl } from '../components/SalonHeader'
@@ -48,8 +48,6 @@ export function nextStep(status: string): { tone: Tone; title: string; text: str
 const fmtDate = (s: string) => new Date(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
 const fmtShort = (s: string) => new Date(s).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit' })
 const initials = (title: string) => title.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
-const firstName = (full: string) => { const p = full.trim().split(/\s+/); return p.length > 1 ? p[1] : p[0] }
-const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер' }
 
 export function useLoginGuard() {
   const token = useToken()
@@ -92,21 +90,61 @@ function Progress({ status }: { status: string }) {
 
 /* ---------------- Список заявок ---------------- */
 
+/** Надпись на кнопке карточки, когда дело за клиентом. */
+const actionLabel = (status: string) => (status === 'contract' ? 'Подтвердить договор' : 'Загрузить документы')
+
+function AppCard({ a }: { a: AppListItem }) {
+  const ns = nextStep(a.status)
+  const action = ns.tone === 'action'
+  return (
+    <Link to={`/cabinet/${a.id}`} className={`cab-card tone-${ns.tone}`}>
+      <CarThumb src={a.car_photo} title={a.car_title} />
+      <div className="cab-card-body">
+        <div className="cab-card-head">
+          <div>
+            <b>{a.car_title}</b>
+            <span className="cab-sub">№{a.id} · {a.kind_label} · {fmtShort(a.created_at)}</span>
+          </div>
+          <div className="cab-monthly">
+            {a.kind === 'murabaha' && a.monthly > 0
+              ? <><b>{usd(a.monthly)}</b><span>в месяц · {a.term_months} мес.</span></>
+              : <><b>{usd(a.total)}</b><span>полная цена</span></>}
+          </div>
+        </div>
+        <Progress status={a.status} />
+      </div>
+      <div className="cab-card-foot">
+        {action
+          ? <span className="btn btn-gold">{actionLabel(a.status)} →</span>
+          : <><i /><div><b>{ns.title}</b><span className="cab-sub">{ns.text}</span></div><span className="cab-arrow">→</span></>}
+      </div>
+    </Link>
+  )
+}
+
 export function CabinetList() {
   const guard = useLoginGuard()
   const [apps, setApps] = useState<AppListItem[] | null>(null)
-  const [profile, setProfile] = useState<Profile | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  const load = useCallback(() => {
+    setFailed(false)
+    authFetch<AppListItem[]>('applications/').then(setApps).catch(() => setFailed(true))
+  }, [])
 
   useEffect(() => {
     if (guard) return
-    document.title = 'Личный кабинет — LeaderAuto'
-    authFetch<AppListItem[]>('applications/').then(setApps).catch(() => setApps([]))
-    authFetch<{ profile: Profile | null }>('me/').then((d) => setProfile(d.profile)).catch(() => {})
-  }, [guard])
+    document.title = 'Мои заявки — LeaderAuto'
+    load()
+  }, [guard, load])
 
   if (guard) return guard
-  const active = apps?.filter((a) => !['closed', 'rejected', 'cancelled'].includes(a.status)) ?? []
-  const waiting = active.filter((a) => nextStep(a.status).tone === 'action').length
+  const isDone = (a: AppListItem) => a.status === 'closed' || isStopped(a.status)
+  const needsClient = (a: AppListItem) => nextStep(a.status).tone === 'action'
+  // Сначала те, где дело за клиентом; внутри групп порядок сервера — новые выше
+  const active = (apps ?? []).filter((a) => !isDone(a)).sort((a, b) => Number(needsClient(b)) - Number(needsClient(a)))
+  const done = (apps ?? []).filter(isDone)
+  const waiting = active.filter(needsClient).length
 
   return (
     <div className="cab">
@@ -114,52 +152,43 @@ export function CabinetList() {
         <div className="cab-wrap">
           <TopBar />
           <div className="cab-hello">
-            <span className="cab-eyebrow">Личный кабинет</span>
-            <h1>{greeting()}{profile ? `, ${firstName(profile.full_name)}` : ''}!</h1>
-            <p>{waiting > 0
-              ? <>По {waiting === 1 ? 'одной заявке' : `${waiting} заявкам`} ждём ваших действий <span className="cab-pulse" /></>
-              : active.length > 0 ? 'Мы работаем над вашими заявками. Сообщим по SMS о каждом шаге.'
-              : 'Здесь будут ваши заявки на автомобили.'}</p>
+            <h1>Мои заявки</h1>
+            <p>{failed ? 'Не получилось загрузить заявки.'
+              : apps === null ? 'Загружаем…'
+              : waiting > 0 ? (waiting === active.length && waiting === 1 ? 'Заявка ждёт вашего действия.' : `Ждут вашего действия: ${waiting}`)
+              : active.length > 0 ? 'От вас сейчас ничего не нужно. О каждом шаге сообщим по SMS.'
+              : 'Сейчас нет заявок в работе.'}</p>
           </div>
-          {apps && apps.length > 0 && (
-            <div className="cab-stats">
-              <div><b>{active.length}</b><span>в работе</span></div>
-              <div><b>{waiting}</b><span>ждут вас</span></div>
-              <div><b>{apps.filter((a) => a.status === 'closed').length}</b><span>завершено</span></div>
-            </div>
-          )}
         </div>
       </header>
 
       <main className="cab-wrap cab-body">
-        {apps === null ? (
+        {failed ? (
+          <section className="cab-panel cab-fail">
+            <h2>Нет связи с сервером</h2>
+            <p className="cab-sub">Ваши заявки сохранены. Проверьте интернет и попробуйте ещё раз.</p>
+            <button className="btn btn-gold" onClick={load}>Повторить</button>
+          </section>
+        ) : apps === null ? (
           <div className="cab-list">{[0, 1].map((i) => <div key={i} className="cab-skeleton" />)}</div>
         ) : apps.length === 0 ? (
           <EmptyState />
         ) : (
           <div className="cab-list">
-            {apps.map((a, i) => {
-              const ns = nextStep(a.status)
-              return (
-                <Link key={a.id} to={`/cabinet/${a.id}`} className={`cab-card tone-${ns.tone}`} style={{ animationDelay: `${i * 60}ms` }}>
-                  <CarThumb src={a.car_photo} title={a.car_title} />
-                  <div className="cab-card-body">
-                    <div className="cab-card-head">
-                      <div>
-                        <b>{a.car_title}</b>
-                        <span className="cab-sub">№{a.id} · {a.kind_label} · {fmtShort(a.created_at)}</span>
-                      </div>
-                      {a.kind === 'murabaha' && a.monthly > 0 && (
-                        <div className="cab-monthly"><b>{usd(a.monthly)}</b><span>в месяц · {a.term_months} мес.</span></div>
-                      )}
-                    </div>
-                    <Progress status={a.status} />
-                    <div className="cab-next"><i />{ns.title}<span className="cab-arrow">→</span></div>
-                  </div>
-                </Link>
-              )
-            })}
-            <Link to="/#catalog" className="cab-add">+ Подобрать ещё один автомобиль</Link>
+            {active.map((a) => <AppCard key={a.id} a={a} />)}
+            <Link to="/#catalog" className="cab-add">+ Подобрать {active.length ? 'ещё один ' : ''}автомобиль</Link>
+            {done.length > 0 && (
+              <section className="cab-panel">
+                <h2>Прошлые заявки</h2>
+                <nav className="pf-links">
+                  {done.map((a) => (
+                    <Link key={a.id} to={`/cabinet/${a.id}`}>
+                      <div><b>{a.car_title}</b><small>№{a.id} · {fmtShort(a.created_at)} · {nextStep(a.status).title}</small></div><span>→</span>
+                    </Link>
+                  ))}
+                </nav>
+              </section>
+            )}
           </div>
         )}
       </main>
