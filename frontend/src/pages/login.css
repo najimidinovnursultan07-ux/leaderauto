@@ -1,62 +1,35 @@
-/* ---------- Вход: тёмная колонка бренда + карточка формы ---------- */
-.lg-page { min-height: 100vh; display: grid; grid-template-columns: minmax(360px, 46%) 1fr; background: var(--bg); }
-
-.lg-brand {
-  position: relative; overflow: hidden; color: #f3e7cc; padding: 28px 44px; display: flex; flex-direction: column; justify-content: space-between; gap: 32px;
-  background:
-    radial-gradient(ellipse 70% 60% at 100% 0%, rgba(201, 164, 92, .35), transparent 60%),
-    radial-gradient(ellipse 60% 50% at 0% 100%, rgba(201, 164, 92, .18), transparent 60%),
-    repeating-linear-gradient(115deg, rgba(230, 201, 135, .05) 0 1px, transparent 1px 28px),
-    linear-gradient(160deg, #1d1b18 0%, #0d0d0f 75%);
-}
-.lg-brand::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 2px; background: linear-gradient(transparent, var(--gold), transparent); opacity: .5; }
-.lg-brand-body { max-width: 460px; }
-.lg-brand h2 { font-size: clamp(30px, 3.4vw, 46px); line-height: 1.1; color: #fff; margin: 12px 0 30px; font-weight: 800; }
-.lg-brand h2 em { font-style: normal; background: linear-gradient(135deg, #fff3d6, var(--gold-light) 40%, var(--gold)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.lg-brand ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
-.lg-brand li { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 16px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(230, 201, 135, .16); animation: cab-rise .5s both; }
-.lg-brand li:nth-child(2) { animation-delay: .08s; }
-.lg-brand li:nth-child(3) { animation-delay: .16s; }
-.lg-brand li > span { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 20px; background: rgba(230, 201, 135, .1); flex: none; }
-.lg-brand li div { display: grid; gap: 2px; }
-.lg-brand li b { color: #fff; }
-.lg-brand li small { color: #b9ad8d; font-size: 13px; }
-.lg-foot { color: #8f856c; font-size: 13px; }
-
-.lg-main { display: grid; place-items: center; padding: 32px 20px; position: relative; }
-.lg-back { position: absolute; top: 24px; left: 28px; color: var(--muted); font-weight: 600; }
-.lg-back:hover { color: var(--ink); }
-.lg-card { width: min(440px, 100%); background: #fff; border-radius: 28px; padding: 34px 32px; box-shadow: 0 24px 70px rgba(13, 13, 15, .1); animation: cab-rise .35s both; }
-.lg-card form { display: grid; gap: 16px; }
-.lg-card h1 { font-size: 30px; font-weight: 800; }
+/* ---------- Вход: та же шапка, что в кабинете, и одна карточка ---------- */
+.lg-page .cab-hero { padding-bottom: 130px; }
+.lg-main { display: grid; grid-template-columns: minmax(0, 440px); justify-content: center; padding: 0 16px 32px; margin-top: -110px; position: relative; }
+.lg-card { background: #fff; border-radius: 24px; padding: 32px; box-shadow: 0 24px 70px rgba(13, 13, 15, .12); animation: cab-rise .35s both; }
+.lg-card form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.lg-card h1 { font-size: 28px; font-weight: 800; }
 .lg-lead { margin: -8px 0 4px; color: var(--muted); line-height: 1.5; }
-.lg-lead b { color: var(--ink); }
-.lg-dots { display: flex; gap: 6px; margin-bottom: 20px; }
-.lg-dots i { height: 4px; width: 26px; border-radius: 99px; background: #ece8df; transition: background .3s, width .3s; }
-.lg-dots i.on { background: var(--gold); width: 40px; }
+.lg-lead b { color: var(--ink); white-space: nowrap; }
+.lg-note { margin: 0; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.lg-tel { display: flex; align-items: center; height: 60px; padding-left: 18px; border-radius: 16px; border: 2px solid var(--line); background: #fff; font-size: 22px; font-weight: 700; transition: border-color .15s, box-shadow .15s; }
+.lg-tel:focus-within { border-color: var(--gold); box-shadow: 0 0 0 4px rgba(201, 164, 92, .18); }
+.lg-tel i { font-style: normal; color: var(--muted); }
+.lg-tel input { flex: 1; min-width: 0; height: 100%; padding: 0 14px 0 10px; border: 0; background: none; font: inherit; color: var(--ink); letter-spacing: .03em; }
+.lg-tel input:focus { outline: none; }
+.lg-tel input::placeholder { color: #b9b4a8; font-weight: 500; }
+.lg-help { display: flex; align-items: center; justify-content: center; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); font-weight: 700; font-size: 15px; color: #137a40; }
+.lg-help:hover { text-decoration: underline; text-underline-offset: 4px; }
 
-.lg-phone, .lg-field { display: grid; gap: 8px; }
+.lg-phone, .lg-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .lg-phone span, .lg-field span { font-size: 13px; font-weight: 700; color: var(--muted); }
 .lg-field small { font-weight: 500; }
-.lg-phone input, .lg-field input {
+.lg-field input {
   height: 58px; padding: 0 18px; border-radius: 16px; border: 2px solid var(--line); font: inherit; font-size: 19px; font-weight: 700; color: var(--ink);
   transition: border-color .15s, box-shadow .15s; width: 100%;
 }
-.lg-phone input { font-size: 22px; letter-spacing: .03em; }
 .lg-field input { font-size: 17px; font-weight: 600; }
-.lg-phone input:focus, .lg-field input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 4px rgba(201, 164, 92, .18); }
+.lg-field input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 4px rgba(201, 164, 92, .18); }
 .lg-resend { background: none; border: 0; color: var(--gold-dark); font-weight: 700; justify-self: center; padding: 6px; }
 .lg-resend:disabled { color: var(--muted); font-weight: 500; cursor: default; }
 .center-text { text-align: center; }
 
-@media (max-width: 860px) {
-  .lg-page { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  .lg-brand { padding: 20px 20px 72px; gap: 14px; }
-  .lg-brand::after { top: auto; left: 0; width: auto; height: 2px; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
-  .lg-brand h2 { font-size: 26px; margin: 8px 0 0; }
-  .lg-brand ul, .lg-foot { display: none; }
-  .lg-main { place-items: start center; padding: 0 16px 32px; margin-top: -52px; }
-  .lg-back { display: none; }
-  .lg-card { padding: 26px 20px; border-radius: 24px; }
+@media (max-width: 560px) {
+  .lg-card { padding: 26px 20px; }
   .lg-card h1 { font-size: 26px; }
 }
