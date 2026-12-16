@@ -4,6 +4,7 @@ import { api, usd, type Salon } from '../api'
 import { authFetch, openPrivateFile, useToken, type AppDetail, type AppListItem, type Profile } from '../auth'
 import { PhoneIcon, PinIcon, WhatsAppIcon } from '../components/Icons'
 import OtpInput from '../components/OtpInput'
+import { routeUrl } from '../components/SalonHeader'
 import './cabinet.css'
 
 const STEPS: { label: string; statuses: string[] }[] = [
@@ -55,10 +56,10 @@ export function useLoginGuard() {
   return token ? null : <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />
 }
 
-export function TopBar({ back }: { back?: ReactNode }) {
+export function TopBar() {
   return (
     <div className="cab-top">
-      {back ?? <Link to="/" className="cab-logo"><img src="/logo.png" alt="" /><span>Leader Auto</span></Link>}
+      <Link to="/" className="cab-logo"><img src="/logo.png" alt="" /><span>Leader Auto</span></Link>
       <nav>
         <Link to="/#catalog" className="cab-ghost">Каталог</Link>
         <NavLink to="/cabinet" className="cab-ghost">Заявки</NavLink>
@@ -220,6 +221,16 @@ function Ring({ value, total }: { value: number; total: number }) {
   )
 }
 
+/** Второстепенный блок: одна строка с итогом, подробности по нажатию. */
+function Fold({ title, note, children }: { title: string; note: string; children: ReactNode }) {
+  return (
+    <details className="cab-panel cab-fold">
+      <summary><div><h2>{title}</h2><span className="cab-sub">{note}</span></div><i aria-hidden /></summary>
+      <div className="cab-fold-body">{children}</div>
+    </details>
+  )
+}
+
 function DocIcon({ status }: { status?: string }) {
   if (status === 'accepted') return <span className="doc-ico ok">✓</span>
   if (status === 'rejected') return <span className="doc-ico bad">!</span>
@@ -227,7 +238,7 @@ function DocIcon({ status }: { status?: string }) {
   return <span className="doc-ico" />
 }
 
-function Documents({ app, reload }: { app: AppDetail; reload: () => void }) {
+function Documents({ app, reload, main }: { app: AppDetail; reload: () => void; main: boolean }) {
   const [busyType, setBusyType] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -253,17 +264,14 @@ function Documents({ app, reload }: { app: AppDetail; reload: () => void }) {
   const required = app.doc_types.filter((t) => t.is_required)
   const uploaded = required.filter((t) => app.documents.some((d) => d.doc_type === t.id && d.status !== 'rejected')).length
 
-  return (
-    <section className="cab-panel" id="docs">
-      <div className="cab-panel-head">
-        <div>
-          <h2>Документы</h2>
-          <p className="cab-sub">{app.can_upload ? 'Фото или скан: PDF, JPG, PNG, HEIC до 10 МБ. Видит только ваш менеджер.' : 'Документы по заявке'}</p>
-        </div>
-        {required.length > 0 && <Ring value={uploaded} total={required.length} />}
-      </div>
+  // Когда загружать уже нельзя, незагруженные необязательные документы не показываем
+  const types = app.doc_types.filter((t) => app.can_upload || t.is_required || app.documents.some((d) => d.doc_type === t.id))
+  const accepted = app.documents.filter((d) => d.status === 'accepted').length
+
+  const list = (
+    <>
       <ul className="cab-docs">
-        {app.doc_types.map((t) => {
+        {types.map((t) => {
           const doc = app.documents.find((d) => d.doc_type === t.id)
           const canChange = app.can_upload && doc?.status !== 'accepted'
           return (
@@ -302,6 +310,24 @@ function Documents({ app, reload }: { app: AppDetail; reload: () => void }) {
           </button>
         </div>
       )}
+    </>
+  )
+
+  if (!app.can_upload) {
+    if (app.documents.length === 0) return null
+    return <Fold title="Документы" note={accepted === app.documents.length ? `Все приняты: ${accepted}` : `Принято ${accepted} из ${app.documents.length}`}>{list}</Fold>
+  }
+  const ns = nextStep(app.status)
+  return (
+    <section className={`cab-panel ${main ? 'cab-focus cab-first' : ''}`} id="docs">
+      <div className="cab-panel-head">
+        <div>
+          <h2>{main ? ns.title : 'Документы'}</h2>
+          <p className="cab-sub">{main && `${ns.text} `}PDF или фото до 10 МБ. Видит только ваш менеджер.</p>
+        </div>
+        {required.length > 0 && <Ring value={uploaded} total={required.length} />}
+      </div>
+      {list}
     </section>
   )
 }
@@ -343,11 +369,11 @@ function ContractBlock({ app, reload }: { app: AppDetail; reload: () => void }) 
   const confirm = (v = code) => run(async () => { await authFetch(`applications/${app.id}/contract/confirm/`, { body: { code: v, agree } }); reload() })
 
   return (
-    <section className={`cab-panel ${needConfirm ? 'cab-focus' : ''}`} id="contract">
+    <section className={`cab-panel ${needConfirm ? 'cab-focus cab-first' : ''}`} id="contract">
       <div className="cab-panel-head">
         <div>
-          <h2>{installments ? 'Договор мурабахи' : 'Договор купли-продажи'}</h2>
-          <p className="cab-sub">{c.confirmed_at ? `Подтверждён ${fmtDate(c.confirmed_at)}` : 'Проверьте условия — вопросы можно задать менеджеру'}</p>
+          <h2>{needConfirm ? 'Подтвердите договор' : installments ? 'Договор мурабахи' : 'Договор купли-продажи'}</h2>
+          <p className="cab-sub">{c.confirmed_at ? `Подтверждён ${fmtDate(c.confirmed_at)}` : needConfirm ? 'Прочитайте условия и подтвердите кодом из SMS' : 'Текст и условия договора'}</p>
         </div>
         {c.has_pdf && (
           <button className="cab-pdf" onClick={() => openPrivateFile(`files/contract/${app.id}/`)}>
@@ -357,23 +383,12 @@ function ContractBlock({ app, reload }: { app: AppDetail; reload: () => void }) 
         )}
       </div>
 
-      <div className="cterms">
-        <div><span>Автомобиль</span><b>{app.car_title}</b></div>
-        <div><span>Цена</span><b>{usd(app.total)}</b></div>
-        {installments ? <>
-          <div><span>Первый взнос</span><b>{usd(app.down_payment)}</b></div>
-          <div><span>Ежемесячно</span><b>{usd(app.monthly)} <small>× {app.term_months} мес.</small></b></div>
-        </> : <div><span>Оплата</span><b>Сразу, в офисе</b></div>}
-      </div>
-
-      <div className={`cdoc ${full ? 'full' : ''}`}>
-        <ContractDoc text={c.text} />
-        {!full && <button className="cdoc-more" onClick={() => setFull(true)}>Читать договор полностью ↓</button>}
-      </div>
-
-      {c.confirmed_at && (
-        <div className="cdone"><span>✓</span><div><b>Договор подтверждён</b><small>Ждём вас в офисе для подписания и оплаты</small></div></div>
-      )}
+      {needConfirm || full ? (
+        <div className={`cdoc ${full ? 'full' : ''}`}>
+          <ContractDoc text={c.text} />
+          {!full && <button className="cdoc-more" onClick={() => setFull(true)}>Читать договор полностью ↓</button>}
+        </div>
+      ) : <button className="cab-link" onClick={() => setFull(true)}>Показать текст договора</button>}
 
       {needConfirm && (
         <div className="csign">
@@ -407,18 +422,16 @@ function ContractBlock({ app, reload }: { app: AppDetail; reload: () => void }) 
 }
 
 function Schedule({ items }: { items: AppDetail['schedule'] }) {
-  const [all, setAll] = useState(false)
-  const shown = all ? items : items.slice(0, 6)
+  const today = new Date().toISOString().slice(0, 10)
+  const next = items.find((p) => p.due_date >= today) ?? items[0]
   return (
-    <section className="cab-panel">
-      <div className="cab-panel-head"><h2>График платежей</h2><span className="cab-sub">{items.length} платежей</span></div>
+    <Fold title="График платежей" note={`Ближайший: ${fmtDate(next.due_date)}, ${usd(next.amount)} · всего ${items.length}`}>
       <ol className="cab-schedule">
-        {shown.map((p) => (
+        {items.map((p) => (
           <li key={p.n}><span className="n">{p.n}</span><span>{fmtDate(p.due_date)}</span><b>{usd(p.amount)}</b></li>
         ))}
       </ol>
-      {items.length > 6 && <button className="cab-link" onClick={() => setAll(!all)}>{all ? 'Свернуть' : `Показать все ${items.length}`}</button>}
-    </section>
+    </Fold>
   )
 }
 
@@ -454,20 +467,25 @@ export function CabinetDetail() {
   }
   const ns = nextStep(app.status)
   const showDocs = !isStopped(app.status)
-  const target = app.status === 'contract' ? '#contract' : ['new', 'assigned', 'collecting'].includes(app.status) ? '#docs' : null
+  // Главное действие: сам блок стоит первым, отдельная подсказка над ним не нужна
+  const main = app.status === 'contract' && app.contract && !app.contract.confirmed_at ? 'contract'
+    : ['new', 'assigned', 'collecting'].includes(app.status) && app.can_upload ? 'docs' : null
+  const history = [...app.history].sort((a, b) => b.at.localeCompare(a.at))
+  const fmtTime = (at: string) => new Date(at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  const route = salon && routeUrl(salon)
 
   return (
     <div className="cab">
       <header className="cab-hero detail">
         <div className="cab-wrap">
-          <TopBar back={<Link to="/cabinet" className="cab-ghost">← Назад</Link>} />
+          <TopBar />
+          <Link to="/cabinet" className="cab-back">← Все заявки</Link>
           <div className="cab-detail-head">
             <CarThumb src={app.car_photo} title={app.car_title} className="big" />
             <div>
               <span className="cab-eyebrow">Заявка №{app.id} · {app.kind_label}</span>
               <h1><Link to={`/cars/${app.car_slug}`}>{app.car_title}</Link></h1>
-              <p>Создана {fmtDate(app.created_at)}</p>
-              <span className={`cab-badge tone-${ns.tone}`}>{app.status_label}</span>
+              <p>от {fmtDate(app.created_at)}</p>
             </div>
           </div>
           <Stepper status={app.status} />
@@ -475,19 +493,33 @@ export function CabinetDetail() {
       </header>
 
       <main className="cab-wrap cab-body">
-        <div className={`cab-callout tone-${ns.tone}`}>
-          <div>
-            <b>{ns.title}</b>
-            <p>{app.status === 'ready' && salon ? <>Ждём вас: {salon.address}{salon.work_hours && `, ${salon.work_hours}`}. Возьмите паспорт.</> : ns.text}</p>
+        {!main && (
+          <div className={`cab-callout tone-${ns.tone}`}>
+            <div>
+              <b>{ns.title}</b>
+              <p>{app.status === 'ready' && salon ? <>Ждём вас: {salon.address}{salon.work_hours && `, ${salon.work_hours}`}. Возьмите паспорт.</> : ns.text}</p>
+            </div>
           </div>
-          {target && <a href={target} className="btn btn-gold">Перейти</a>}
-        </div>
+        )}
 
         <div className="cab-grid">
           <div className="cab-col">
             {app.contract && <ContractBlock app={app} reload={load} />}
-            {showDocs && <Documents app={app} reload={load} />}
+            {showDocs && <Documents app={app} reload={load} main={main === 'docs'} />}
             {app.schedule.length > 0 && <Schedule items={app.schedule} />}
+            {history.length > 0 && (
+              <Fold title="История" note={`${history[0].label} · ${fmtTime(history[0].at)}`}>
+                <ol className="cab-timeline">
+                  {history.map((h, i) => (
+                    <li key={i} className={i === 0 ? 'last' : ''}>
+                      <b>{h.label}</b>
+                      <span className="cab-sub">{fmtTime(h.at)}</span>
+                      {h.comment && <p>{h.comment}</p>}
+                    </li>
+                  ))}
+                </ol>
+              </Fold>
+            )}
           </div>
 
           <aside className="cab-col">
@@ -509,40 +541,29 @@ export function CabinetDetail() {
               </>}
             </section>
 
-            {app.manager ? (
-              <section className="cab-panel cab-manager">
-                {app.manager.photo ? <img src={app.manager.photo} alt="" /> : <div className="ava">{app.manager.full_name[0]}</div>}
-                <div className="info"><span className="cab-sub">Ваш менеджер</span><b>{app.manager.full_name}</b></div>
-                <div className="acts">
-                  <a className="icon-btn btn-gold" href={`tel:${app.manager.phone}`} aria-label="Позвонить"><PhoneIcon size={18} /></a>
-                  {app.manager.whatsapp && <a className="icon-btn btn-green" href={`https://wa.me/${app.manager.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(`Здравствуйте! Заявка №${app.id}`)}`} target="_blank" rel="noreferrer" aria-label="WhatsApp"><WhatsAppIcon size={18} /></a>}
+            <section className="cab-panel cab-contact">
+              {app.manager ? <>
+                <div className="cab-manager">
+                  {app.manager.photo ? <img src={app.manager.photo} alt="" /> : <div className="ava">{app.manager.full_name[0]}</div>}
+                  <div className="info"><span className="cab-sub">Ваш менеджер</span><b>{app.manager.full_name}</b></div>
                 </div>
-              </section>
-            ) : !isStopped(app.status) && (
-              <section className="cab-panel cab-manager pending">
-                <div className="ava">…</div>
-                <div className="info"><span className="cab-sub">Менеджер</span><b>Скоро назначим</b></div>
-              </section>
-            )}
-
-            {salon && (
-              <section className="cab-panel cab-office">
-                <PinIcon size={18} />
-                <div><b>Офис LeaderAuto</b><span className="cab-sub">{salon.address}{salon.work_hours && ` · ${salon.work_hours}`}</span></div>
-              </section>
-            )}
-
-            <section className="cab-panel">
-              <h2>История</h2>
-              <ol className="cab-timeline">
-                {[...app.history].sort((a, b) => b.at.localeCompare(a.at)).map((h, i) => (
-                  <li key={i} className={i === 0 ? 'last' : ''}>
-                    <b>{h.label}</b>
-                    <span className="cab-sub">{new Date(h.at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
-                    {h.comment && <p>{h.comment}</p>}
-                  </li>
-                ))}
-              </ol>
+                <div className="actions-row two">
+                  <a className="btn btn-outline" href={`tel:${app.manager.phone}`}><PhoneIcon /> Позвонить</a>
+                  {app.manager.whatsapp && <a className="btn btn-green" href={`https://wa.me/${app.manager.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(`Здравствуйте! Заявка №${app.id}`)}`} target="_blank" rel="noreferrer"><WhatsAppIcon /> WhatsApp</a>}
+                </div>
+              </> : !isStopped(app.status) && (
+                <div className="cab-manager pending">
+                  <div className="ava">…</div>
+                  <div className="info"><span className="cab-sub">Менеджер</span><b>Скоро назначим</b></div>
+                </div>
+              )}
+              {salon && route && (
+                <a className="cab-office" href={route} target="_blank" rel="noreferrer">
+                  <PinIcon size={18} />
+                  <div><b>Офис LeaderAuto</b><span className="cab-sub">{salon.address}{salon.work_hours && ` · ${salon.work_hours}`}</span></div>
+                  <span className="cab-arrow">→</span>
+                </a>
+              )}
             </section>
 
             {!['ready', 'closed', 'cancelled', 'rejected'].includes(app.status) && (

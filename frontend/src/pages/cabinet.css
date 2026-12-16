@@ -343,3 +343,36 @@ aside.cab-col { position: sticky; top: 16px; }
   .pf-data dt { font-size: 13px; }
   .cab-top .cab-ghost { height: 38px; padding: 0 13px; font-size: 14px; }
 }
+
+/* ---------- Страница заявки: главное сверху, остальное свёрнуто ---------- */
+.cab-back { display: inline-block; padding: 4px 0; color: #cbbf9f; font-weight: 700; font-size: 14px; }
+.cab-back:hover { color: var(--gold-light); }
+.cab-detail-head { grid-template-columns: 150px 1fr; gap: 20px; padding: 10px 0 22px; }
+.cab-detail-head p { margin: 0; }
+.cab-fold { padding: 0; }
+.cab-fold summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 18px 22px; cursor: pointer; list-style: none; border-radius: 22px; }
+.cab-fold summary::-webkit-details-marker { display: none; }
+.cab-fold summary:hover h2 { color: var(--gold-dark); }
+.cab-fold summary:focus-visible { outline: 3px solid rgba(201, 164, 92, .5); }
+.cab-fold summary div { display: grid; gap: 3px; min-width: 0; }
+.cab-fold summary i { flex: none; width: 10px; height: 10px; margin-right: 4px; border-right: 2px solid var(--gold-dark); border-bottom: 2px solid var(--gold-dark); transform: rotate(45deg); transition: transform .2s; }
+.cab-fold[open] summary i { transform: rotate(-135deg); }
+.cab-fold-body { padding: 0 22px 20px; }
+.cab-fold-body .cab-schedule { margin: 0; }
+.cab-fold-body .cab-timeline { margin-top: 6px; }
+.cab-contact { display: grid; gap: 16px; }
+.cab-contact .cab-office { align-items: center; padding-top: 16px; border-top: 1px solid var(--line); }
+.cab-contact .cab-office:first-child { padding-top: 0; border: 0; }
+.cab-contact .cab-office svg { flex: none; }
+@media (max-width: 900px) {
+  .cab-first { order: -3; }
+  .cab-contact { order: -1; }
+  .cab-cancel { order: 9; }
+}
+@media (max-width: 640px) {
+  .cab-detail-head { grid-template-columns: 84px 1fr; gap: 14px; padding: 8px 0 18px; }
+  .cab-thumb.big { aspect-ratio: 1; }
+  .cab-detail-head h1 { font-size: 23px; }
+  .cab-fold summary { padding: 16px 18px; }
+  .cab-fold-body { padding: 0 18px 18px; }
+}
