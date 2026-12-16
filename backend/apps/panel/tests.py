@@ -109,6 +109,27 @@ class PanelTest(TestCase):
         self.assertEqual(self.api.get("/api/panel/applications/").status_code, 403)
         self.assertEqual(self.api.get("/api/panel/cars/").status_code, 200)
 
+    def test_pulse_counts_only_visible_applications(self):
+        self.login("m1")
+        r = self.api.get("/api/panel/pulse/").data
+        self.assertEqual((r["attention"], r["by_status"], r["last_id"]), (1, {"review": 1}, self.app1.pk))
+        self.api.credentials()
+        self.login("boss")
+        r = self.api.get("/api/panel/pulse/").data
+        self.assertEqual((r["attention"], r["last_id"]), (2, self.app2.pk))
+        self.api.credentials()
+        self.login("content")
+        self.assertEqual(self.api.get("/api/panel/pulse/").data["attention"], 0)
+        self.assertNotIn("sms", self.api.get("/api/panel/dashboard/").data["site_todo"])  # только администратору
+        self.api.credentials()
+        self.assertEqual(self.api.get("/api/panel/pulse/").status_code, 401)
+
+    def test_cars_without_photo_filter(self):
+        self.login("content")
+        self.assertEqual(self.api.get("/api/panel/cars/?no_photo=1").data["count"], 1)
+        self.car.photos.create(image="cars/x.jpg")
+        self.assertEqual(self.api.get("/api/panel/cars/?no_photo=1").data["count"], 0)
+
     def test_manager_workflow(self):
         self.login("m1")
         url = f"/api/panel/applications/{self.app1.pk}/"

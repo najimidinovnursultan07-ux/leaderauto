@@ -1,16 +1,19 @@
+import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { can, useMe } from '../AdminApp'
-import { dt, useLoad, usd } from '../lib'
+import { can, useMe, usePulse } from '../AdminApp'
+import { dt, plural, useLoad, usd } from '../lib'
 import { Badge, Card, Empty, Icon, PageHead, Spinner } from '../ui'
-import type { AppRow } from './Applications'
+import { Idle, type AppRow } from './Applications'
 
 type Dash = {
   applications?: {
     by_status: { status: string; label: string; count: number }[]
     open: number; attention: number; ready: number; closed_month: number; recent: AppRow[]
+    new: number; review: number; approved: number; confirmed: number; unassigned: number
   }
   cars?: { total: number; published: number; drafts: number; no_photo: number; by_status: { status: string; label: string; count: number }[] }
   reels?: number
+  site_todo?: string[]
   clients?: number
   managers?: number
 }
@@ -20,11 +23,46 @@ function Kpi({ icon, label, value, to, tone = '' }: { icon: string; label: strin
   return to ? <Link to={to} className={`a-kpi ${tone}`}>{body}</Link> : <div className={`a-kpi ${tone}`}>{body}</div>
 }
 
+type Task = { key: string; icon: string; n?: number; title: string; text: string; to?: string; urgent?: boolean }
+
+const SITE: Record<string, Omit<Task, 'key'>> = {
+  sms: { icon: 'alert', title: 'Подключить SMS', text: 'Клиенты не получают коды входа. Нужны ключи Nikita в настройках Render', urgent: true },
+  address: { icon: 'store', title: 'Указать точный адрес', text: 'Улица и дом салона для кнопки «Маршрут»', to: '/admin/salon' },
+  gis: { icon: 'store', title: 'Добавить ссылку 2ГИС', text: 'Клиент откроет салон на карте в один клик', to: '/admin/salon' },
+  social: { icon: 'user', title: 'Добавить Instagram или Telegram', text: 'Ссылки появятся в подвале сайта', to: '/admin/salon' },
+  cover: { icon: 'upload', title: 'Загрузить обложку', text: 'Фото салона или машины в шапке главной', to: '/admin/salon' },
+}
+
+/** Что сделать сейчас: сначала срочное по клиентам, потом каталог и сайт. */
+function tasksOf(data: Dash, admin: boolean): Task[] {
+  const t: Task[] = []
+  const a = data.applications, c = data.cars
+  if (a) {
+    if (a.new) t.push({ key: 'new', icon: 'apps', n: a.new, urgent: true, title: plural(a.new, 'Новая заявка', 'Новые заявки', 'Новые заявки'), text: 'Свяжитесь с клиентом', to: '/admin/applications?status=new' })
+    if (a.review) t.push({ key: 'review', icon: 'doc', n: a.review, urgent: true, title: 'Проверить документы', text: 'Клиенты ждут решения', to: '/admin/applications?status=review' })
+    if (a.approved) t.push({ key: 'approved', icon: 'file', n: a.approved, title: 'Сформировать договор', text: 'Заявки уже одобрены', to: '/admin/applications?status=approved' })
+    if (a.ready) t.push({ key: 'ready', icon: 'check', n: a.ready, title: 'Принять оплату в офисе', text: 'Клиент подтвердил договор', to: '/admin/applications?status=ready' })
+    if (admin && a.unassigned) t.push({ key: 'un', icon: 'users', n: a.unassigned, title: 'Назначить менеджера', text: 'У заявок нет ответственного', to: '/admin/applications?open=1' })
+  }
+  if (c) {
+    if (c.no_photo) t.push({ key: 'photo', icon: 'upload', n: c.no_photo, title: 'Добавить фото машин', text: 'Сейчас клиент видит только название марки', to: '/admin/cars?no_photo=1' })
+    if (c.drafts) t.push({ key: 'draft', icon: 'edit', n: c.drafts, title: 'Опубликовать черновики', text: 'Этих машин ещё нет на сайте', to: '/admin/cars?publish_state=draft' })
+    if (data.reels === 0) t.push({ key: 'reels', icon: 'video', title: 'Добавить видео', text: 'На главной нет рилсов', to: '/admin/reels' })
+  }
+  for (const k of data.site_todo ?? []) if (SITE[k]) t.push({ key: k, ...SITE[k] })
+  return t.sort((x, y) => Number(!!y.urgent) - Number(!!x.urgent))
+}
+
 const FLOW = ['new', 'assigned', 'collecting', 'review', 'approved', 'contract', 'ready']
 
 export default function Dashboard() {
   const me = useMe()
-  const { data, error } = useLoad<Dash>('dashboard/')
+  const { data, error, reload } = useLoad<Dash>('dashboard/')
+  const pulse = usePulse()
+  const stamp = pulse ? JSON.stringify(pulse) : ''
+  const seen = useRef('')
+  useEffect(() => { if (seen.current && stamp !== seen.current) reload(); seen.current = stamp }, [stamp]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tasks = data ? tasksOf(data, can(me, 'admin')) : []
   const hour = new Date().getHours()
   const hello = hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер'
 
@@ -49,6 +87,21 @@ export default function Dashboard() {
             {data.applications && <Kpi icon="tag" label="Продано в этом месяце" value={data.applications.closed_month} />}
           </div>
 
+          <Card title="Что сделать сейчас" className="a-todo" pad={false}>
+            {tasks.length === 0 ? <Empty icon="check" title="Всё сделано">Новых заявок и незаконченных дел нет.</Empty> : (
+              <div className="a-todo-grid">
+                {tasks.map((t) => {
+                  const body = <>
+                    <span className="a-kpi-ico"><Icon name={t.icon} /></span>
+                    <span><b>{t.title}{t.n ? <i>{t.n}</i> : null}</b><small>{t.text}</small></span>
+                  </>
+                  const cls = `a-task ${t.urgent ? 'urgent' : ''}`
+                  return t.to ? <Link key={t.key} to={t.to} className={cls}>{body}</Link> : <div key={t.key} className={cls}>{body}</div>
+                })}
+              </div>
+            )}
+          </Card>
+
           <div className="a-grid-2">
             {data.applications && (
               <Card title="Последние заявки" actions={<Link to="/admin/applications" className="a-link">Все заявки</Link>} pad={false}>
@@ -64,6 +117,7 @@ export default function Dashboard() {
                           <span className="a-list-side">
                             <Badge status={a.status}>{a.status_label}</Badge>
                             <small>{dt(a.updated_at)}</small>
+                            <Idle a={a} />
                           </span>
                         </Link>
                       </li>
@@ -75,7 +129,7 @@ export default function Dashboard() {
 
             <div className="a-stack">
               {data.applications && (
-                <Card title="Воронка мурабахи">
+                <Card title="Заявки по этапам">
                   <div className="a-funnel">
                     {data.applications.by_status.filter((s) => FLOW.includes(s.status)).map((s) => {
                       const max = Math.max(1, ...data.applications!.by_status.map((x) => x.count))
@@ -97,13 +151,6 @@ export default function Dashboard() {
                       <Link key={s.status} to={`/admin/cars?status=${s.status}`}><b>{s.count}</b><small>{s.label}</small></Link>
                     ))}
                   </div>
-                  {(data.cars.no_photo > 0 || data.cars.drafts > 0 || data.reels === 0) && (
-                    <ul className="a-hints">
-                      {data.cars.no_photo > 0 && <li><Icon name="alert" size={16} /> Без фото: {data.cars.no_photo} авто — <Link to="/admin/cars" className="a-link">добавить</Link></li>}
-                      {data.cars.drafts > 0 && <li><Icon name="edit" size={16} /> Черновиков: {data.cars.drafts} — <Link to="/admin/cars?publish_state=draft" className="a-link">опубликовать</Link></li>}
-                      {data.reels === 0 && <li><Icon name="video" size={16} /> На главной нет рилсов — <Link to="/admin/reels" className="a-link">добавить</Link></li>}
-                    </ul>
-                  )}
                 </Card>
               )}
             </div>

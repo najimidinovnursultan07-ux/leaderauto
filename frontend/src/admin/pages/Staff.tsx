@@ -28,16 +28,16 @@ export default function Staff() {
       {!data ? <Spinner /> : data.length === 0 ? <Empty icon="users" title="Сотрудников нет" /> : (
         <Card pad={false}>
           <div className="a-table-wrap">
-            <table className="a-table clickable">
+            <table className="a-table clickable cards">
               <thead><tr><th>Сотрудник</th><th>Роль</th><th>Заявки</th><th>Последний вход</th><th /></tr></thead>
               <tbody>
                 {data.map((u) => (
                   <tr key={u.id} onClick={() => setEdit(u)} className={u.is_active ? '' : 'off'}>
                     <td><b>{u.full_name || u.username}{u.id === me.id && <span className="a-muted"> (вы)</span>}</b><small>{u.username}{u.phone && ` · ${u.phone}`}</small></td>
-                    <td><Badge tone={TONE[u.role] ?? 'gray'}>{u.role_label}</Badge>{!u.is_active && <Badge tone="red">отключён</Badge>}</td>
-                    <td>{u.role === 'manager' ? <>{u.open_applications} в работе{!u.accepts_applications && <small>не принимает новые</small>}</> : <span className="a-muted">—</span>}</td>
-                    <td className="a-nowrap">{u.last_login ? dt(u.last_login) : <span className="a-muted">не входил</span>}</td>
-                    <td className="r"><Icon name="edit" size={18} /></td>
+                    <td data-l="Роль"><Badge tone={TONE[u.role] ?? 'gray'}>{u.role_label}</Badge>{!u.is_active && <Badge tone="red">отключён</Badge>}</td>
+                    <td data-l="Заявки">{u.role === 'manager' ? <><span>{u.open_applications} в работе</span>{!u.accepts_applications && <small>не принимает новые</small>}</> : <span className="a-muted">—</span>}</td>
+                    <td className="a-nowrap" data-l="Был в панели">{u.last_login ? <span>{dt(u.last_login)}</span> : <span className="a-muted">не входил</span>}</td>
+                    <td className="r t-hide"><Icon name="edit" size={18} /></td>
                   </tr>
                 ))}
               </tbody>

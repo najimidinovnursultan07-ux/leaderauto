@@ -108,22 +108,20 @@ export default function ApplicationView() {
         ))}
       </PageHead>
 
-      {a.kind === 'murabaha' && (
-        <div className={`a-steps ${stopped ? 'stopped' : ''}`}>
-          {STEPS.map((s, i) => (
-            <div key={s.label} className={`a-step ${i < stepIdx ? 'done' : ''} ${i === stepIdx ? 'current' : ''}`}>
-              <span>{i < stepIdx ? <Icon name="check" size={14} /> : i + 1}</span>{s.label}
-            </div>
-          ))}
-        </div>
-      )}
+      <div className={`a-steps ${stopped ? 'stopped' : ''}`}>
+        {STEPS.map((s, i) => (
+          <div key={s.label} className={`a-step ${i < stepIdx ? 'done' : ''} ${i === stepIdx ? 'current' : ''}`}>
+            <span>{i < stepIdx ? <Icon name="check" size={14} /> : i + 1}</span>{s.label}
+          </div>
+        ))}
+      </div>
       {stopped && <div className="a-banner danger"><Icon name="alert" /> {a.status === 'rejected' ? 'Заявка отклонена.' : 'Клиент отменил заявку.'} {a.history[0]?.comment}</div>}
       {a.status === 'review' && a.missing.length === 0 && accepted < a.documents.length && <div className="a-banner"><Icon name="clock" /> Клиент отправил документы. Проверьте каждый: примите или отклоните с причиной.</div>}
       {a.status === 'review' && a.documents.length > 0 && accepted === a.documents.length && <div className="a-banner ok"><Icon name="check" /> Все документы приняты — можно одобрять заявку.</div>}
 
       <div className="a-grid-detail">
         <div className="a-stack">
-          {(a.kind === 'murabaha' || a.documents.length > 0) && (
+          {(a.kind === 'murabaha' || a.documents.length > 0 || a.missing.length > 0) && (
             <Card title={`Документы ${a.documents.length ? `· принято ${accepted} из ${a.documents.length}` : ''}`} pad={false}>
               {a.missing.length > 0 && (
                 <div className="a-missing"><Icon name="alert" size={16} /> Не хватает: {a.missing.join(', ')}</div>

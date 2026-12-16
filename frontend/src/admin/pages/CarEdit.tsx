@@ -43,6 +43,14 @@ export default function CarEdit() {
     panel<Car>(`cars/${id}/`).then(setCar).catch((e) => toast(e.message, 'error'))
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Не дать случайно закрыть вкладку с несохранёнными изменениями
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
   if (!car || !brands.data) return <Spinner />
   const ev = car.fuel === 'ev'
   const set = (k: string, v: unknown) => { setCar({ ...car, [k]: v }); setDirty(true); if (errors[k]) setErrors({ ...errors, [k]: '' }) }
@@ -115,7 +123,8 @@ export default function CarEdit() {
       <PageHead back={() => nav('/admin/cars')} title={isNew ? 'Новый автомобиль' : car.title} sub={!isNew && car.slug ? <a className="a-link" href={`/cars/${car.slug}`} target="_blank" rel="noreferrer">Страница на сайте <Icon name="external" size={14} /></a> : 'Заполните основное — фото добавите на следующем шаге'}>
         {!isNew && <>
           <button type="button" className="a-btn ghost" onClick={duplicate}><Icon name="copyCar" size={18} /> Копия</button>
-          <button type="button" className="a-btn ghost danger" onClick={remove}><Icon name="trash" size={18} /></button>
+          <button type="button" className="a-btn ghost danger" onClick={remove} aria-label="Удалить автомобиль"><Icon name="trash" size={18} /></button>
+          <button className="a-btn primary" disabled={busy || !dirty}>{busy ? 'Сохраняем…' : dirty ? 'Сохранить' : 'Сохранено'}</button>
         </>}
       </PageHead>
 

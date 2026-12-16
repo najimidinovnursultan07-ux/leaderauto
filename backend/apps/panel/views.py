@@ -1,5 +1,7 @@
 """API панели управления на сайте (/api/panel/). Только для сотрудников."""
 
+import os
+
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
 from django.db.models import Count, Q
@@ -94,6 +96,38 @@ def scoped_apps(user):
     return qs
 
 
+class PulseView(APIView):
+    """Лёгкий опрос раз в минуту: счётчики для меню и вкладок, номер последней заявки."""
+
+    permission_classes = [IsStaff]
+
+    def get(self, request):
+        r = roles_of(request.user)
+        if "manager" not in r and "admin" not in r:
+            return Response({"by_status": {}, "attention": 0, "last_id": 0})
+        apps = scoped_apps(request.user)
+        by = dict(apps.order_by().values_list("status").annotate(n=Count("id")))
+        last = apps.order_by("-id").values_list("id", flat=True).first()
+        return Response({"by_status": by, "attention": by.get(A.NEW, 0) + by.get(A.REVIEW, 0), "last_id": last or 0})
+
+
+def site_todo(is_admin: bool) -> list[str]:
+    """Чего не хватает сайту — подсказки на сводке панели."""
+    p = SalonProfile.get()
+    todo = []
+    if is_admin and os.getenv("SMS_BACKEND", "console") == "console":
+        todo.append("sms")
+    if not any(ch.isdigit() for ch in p.address):
+        todo.append("address")
+    if not p.gis_url:
+        todo.append("gis")
+    if not (p.instagram or p.telegram):
+        todo.append("social")
+    if not p.cover:
+        todo.append("cover")
+    return todo
+
+
 class DashboardView(APIView):
     permission_classes = [IsStaff]
 
@@ -109,6 +143,11 @@ class DashboardView(APIView):
                 "open": apps.filter(status__in=OPEN).count(),
                 "attention": apps.filter(status__in=[A.NEW, A.REVIEW]).count(),
                 "ready": apps.filter(status=A.READY).count(),
+                "new": by_status.get(A.NEW, 0),
+                "review": by_status.get(A.REVIEW, 0),
+                "approved": by_status.get(A.APPROVED, 0),
+                "confirmed": by_status.get(A.CONFIRMED, 0),
+                "unassigned": apps.filter(status__in=OPEN, manager=None).count(),
                 "closed_month": apps.filter(
                     status=A.CLOSED, updated_at__gte=timezone.now().replace(day=1, hour=0, minute=0, second=0)
                 ).count(),
@@ -129,6 +168,7 @@ class DashboardView(APIView):
                 "no_photo": cars.exclude(status=Car.Status.SOLD).annotate(p=Count("photos")).filter(p=0).count(),
                 "by_status": [{"status": k, "label": l, "count": by.get(k, 0)} for k, l in Car.Status.choices],
             }
+            data["site_todo"] = site_todo("admin" in r)
             data["reels"] = Reel.objects.filter(is_active=True).count()
         if "admin" in r:
             data["clients"] = Client.objects.count()
@@ -231,6 +271,8 @@ class CarViewSet(viewsets.ModelViewSet):
                 qs = qs.filter(**{f: p[f]})
         if p.get("is_taxi") in ("1", "true"):
             qs = qs.filter(is_taxi=True)
+        if p.get("no_photo") in ("1", "true"):
+            qs = qs.filter(photos=None).exclude(status=Car.Status.SOLD)
         if self.action == "list":
             qs = qs.annotate(photos_count=Count("photos"))
         return qs

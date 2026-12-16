@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { can, useMe } from '../AdminApp'
-import { dt, useLoad, usd, type PageOf } from '../lib'
+import { can, useMe, usePulse } from '../AdminApp'
+import { dt, idleDays, plural, useLoad, usd, waLink, type PageOf } from '../lib'
 import { Badge, Card, Empty, Icon, PageHead, Pager, Spinner } from '../ui'
 
 export type AppRow = {
@@ -14,11 +14,21 @@ const TABS = [
   { key: 'open', label: 'В работе', q: 'open=1' },
   { key: 'new,review', label: 'Требуют внимания', q: 'status=new,review' },
   { key: 'collecting', label: 'Сбор документов', q: 'status=collecting' },
+  { key: 'approved', label: 'Одобрены', q: 'status=approved' },
   { key: 'contract,confirmed', label: 'Договор', q: 'status=contract,confirmed' },
   { key: 'ready', label: 'К оплате', q: 'status=ready' },
   { key: 'closed,rejected,cancelled', label: 'Архив', q: 'status=closed,rejected,cancelled' },
   { key: 'all', label: 'Все', q: '' },
 ]
+
+const OPEN = ['new', 'assigned', 'collecting', 'review', 'approved', 'contract', 'confirmed', 'ready']
+
+/** «Без движения N дней» — чтобы открытые заявки не терялись. */
+export function Idle({ a }: { a: AppRow }) {
+  const n = idleDays(a.updated_at)
+  if (!OPEN.includes(a.status) || n < 2) return null
+  return <small className="a-dot-note">Без движения {n} {plural(n, 'день', 'дня', 'дней')}</small>
+}
 
 export default function Applications() {
   const me = useMe()
@@ -40,7 +50,17 @@ export default function Applications() {
   }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const query = new URLSearchParams(params)
-  const { data, error } = useLoad<PageOf<AppRow>>(`applications/?${query}`)
+  const { data, error, reload } = useLoad<PageOf<AppRow>>(`applications/?${query}`)
+  const pulse = usePulse()
+  const seen = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    if (seen.current !== undefined && pulse && pulse.last_id > seen.current) reload()
+    seen.current = pulse?.last_id
+  }, [pulse?.last_id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const countOf = (key: string) => {
+    if (!pulse || key === 'all' || key.startsWith('closed')) return 0
+    return (key === 'open' ? OPEN : key.split(',')).reduce((n, s) => n + (pulse.by_status[s] ?? 0), 0)
+  }
   const setTab = (t: (typeof TABS)[number]) => {
     const n = new URLSearchParams(t.q); if (q) n.set('search', q); if (manager) n.set('manager', manager); setParams(n)
   }
@@ -49,7 +69,7 @@ export default function Applications() {
     <>
       <PageHead title="Заявки" sub={can(me, 'admin') ? 'Все заявки салона' : 'Заявки, где вы ответственный менеджер'} />
       <div className="a-tabs" role="tablist">
-        {TABS.map((t) => <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'active' : ''} onClick={() => setTab(t)}>{t.label}</button>)}
+        {TABS.map((t) => <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'active' : ''} onClick={() => setTab(t)}>{t.label}{countOf(t.key) > 0 && <i>{countOf(t.key)}</i>}</button>)}
       </div>
       <Card pad={false}>
         <div className="a-toolbar">
@@ -65,18 +85,22 @@ export default function Applications() {
         {error && <p className="a-form-error">{error}</p>}
         {!data ? <Spinner /> : data.results.length === 0 ? <Empty icon="apps" title="Здесь пусто">Попробуйте другую вкладку или поиск.</Empty> : (
           <div className="a-table-wrap">
-            <table className="a-table clickable">
-              <thead><tr><th>№</th><th>Клиент</th><th>Автомобиль</th><th>Условия</th><th>Статус</th>{can(me, 'admin') && <th>Менеджер</th>}<th>Обновлена</th></tr></thead>
+            <table className="a-table clickable cards">
+              <thead><tr><th>№</th><th>Клиент</th><th>Автомобиль</th><th>Условия</th><th>Статус</th>{can(me, 'admin') && <th>Менеджер</th>}<th>Обновлена</th><th aria-label="Связаться" /></tr></thead>
               <tbody>
                 {data.results.map((a) => (
                   <tr key={a.id} onClick={() => nav(`/admin/applications/${a.id}`)}>
-                    <td><Link to={`/admin/applications/${a.id}`} className="a-strong">{a.id}</Link></td>
+                    <td className="t-no"><Link to={`/admin/applications/${a.id}`} className="a-strong">№{a.id}</Link></td>
                     <td><b>{a.client_name || '—'}</b><small>{a.client_phone}</small></td>
-                    <td>{a.car_title}</td>
-                    <td>{a.kind === 'murabaha' ? <><b>{usd(a.monthly)}/мес</b><small>{a.term_months} мес · всего {usd(a.total)}</small></> : <><b>{usd(a.total)}</b><small>Покупка сразу</small></>}</td>
-                    <td><Badge status={a.status}>{a.status_label}</Badge>{a.docs_pending > 0 && <small className="a-dot-note">Новых документов: {a.docs_pending}</small>}</td>
-                    {can(me, 'admin') && <td>{a.manager_name || <span className="a-muted">не назначен</span>}</td>}
-                    <td className="a-nowrap">{dt(a.updated_at)}</td>
+                    <td data-l="Авто"><span>{a.car_title}</span></td>
+                    <td data-l="Условия">{a.kind === 'murabaha' ? <><b>{usd(a.monthly)}/мес</b><small>{a.term_months} мес · всего {usd(a.total)}</small></> : <><b>{usd(a.total)}</b><small>Покупка сразу</small></>}</td>
+                    <td data-l="Статус"><Badge status={a.status}>{a.status_label}</Badge>{a.docs_pending > 0 && <small className="a-dot-note">Новых документов: {a.docs_pending}</small>}<Idle a={a} /></td>
+                    {can(me, 'admin') && <td data-l="Менеджер"><span className={a.manager_name ? '' : 'a-muted'}>{a.manager_name || 'не назначен'}</span></td>}
+                    <td className="a-nowrap" data-l="Обновлена"><span>{dt(a.updated_at)}</span></td>
+                    <td className="t-act" onClick={(e) => e.stopPropagation()}>
+                      <a className="a-btn sm" href={`tel:${a.client_phone}`} title="Позвонить" aria-label="Позвонить"><Icon name="phone" size={16} /><span>Позвонить</span></a>
+                      <a className="a-btn sm ok" href={waLink(a.client_phone)} target="_blank" rel="noreferrer" title="Написать в WhatsApp">WhatsApp</a>
+                    </td>
                   </tr>
                 ))}
               </tbody>

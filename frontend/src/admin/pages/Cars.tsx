@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { d, panel, useLoad, usd, type PageOf } from '../lib'
+import { d, panel, STATUS_TONE, useLoad, usd, type PageOf } from '../lib'
 import { Badge, Card, Empty, Icon, PageHead, Pager, Spinner, useUi } from '../ui'
 
 type CarRow = {
@@ -10,6 +10,8 @@ type CarRow = {
 
 export const CAR_STATUSES = [['in_stock', 'В наличии'], ['in_transit', 'В пути из Китая'], ['customs', 'На растаможке'], ['on_order', 'Под заказ'], ['sold', 'Продано']]
 export const PUBLISH = [['published', 'Опубликовано'], ['draft', 'Черновик'], ['hidden', 'Скрыто']]
+
+const SORTS = [['', 'Новые правки'], ['price_usd', 'Сначала дешевле'], ['-price_usd', 'Сначала дороже'], ['-year', 'Сначала новее'], ['-created_at', 'Новые в базе']]
 
 export default function Cars() {
   const nav = useNavigate()
@@ -31,6 +33,16 @@ export default function Cars() {
     } catch (err) { toast((err as Error).message, 'error') }
   }
 
+  const setStatus = async (c: CarRow, status: string) => {
+    try {
+      await panel(`cars/${c.id}/`, { method: 'PATCH', body: { status } })
+      const label = CAR_STATUSES.find(([v]) => v === status)![1]
+      setData((p) => p && { ...p, results: p.results.map((x) => x.id === c.id ? { ...x, status, status_label: label } : x) })
+      toast(`${c.title}: ${label.toLowerCase()}`)
+    } catch (err) { toast((err as Error).message, 'error') }
+  }
+  const noPhoto = params.get('no_photo') === '1'
+
   return (
     <>
       <PageHead title="Автомобили" sub="Каталог на сайте: цены, фото, статус доставки из Китая">
@@ -51,14 +63,18 @@ export default function Cars() {
             <option value="">Публикация: все</option>
             {PUBLISH.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
+          <select value={params.get('ordering') ?? ''} onChange={(e) => set('ordering', e.target.value)} aria-label="Сортировка">
+            {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+          <button className={`a-chip ${noPhoto ? 'on' : ''}`} aria-pressed={noPhoto} onClick={() => set('no_photo', noPhoto ? '' : '1')}>Без фото</button>
           {data && <span className="a-muted a-toolbar-count">Найдено: {data.count}</span>}
         </div>
         {error && <p className="a-form-error">{error}</p>}
         {!data ? <Spinner /> : data.results.length === 0 ? (
-          <Empty icon="car" title="Машин не найдено"><Link to="/admin/cars/new" className="a-link">Добавить первую</Link></Empty>
+          <Empty icon="car" title="Машин не найдено">{[...params.keys()].length ? <button className="a-link" onClick={() => { setQ(''); setParams({}, { replace: true }) }}>Сбросить фильтры</button> : <Link to="/admin/cars/new" className="a-link">Добавить первую</Link>}</Empty>
         ) : (
           <div className="a-table-wrap">
-            <table className="a-table clickable">
+            <table className="a-table clickable cards">
               <thead><tr><th>Автомобиль</th><th>Цена</th><th>Статус</th><th>На сайте</th><th>Изменён</th></tr></thead>
               <tbody>
                 {data.results.map((c) => (
@@ -66,19 +82,23 @@ export default function Cars() {
                     <td>
                       <div className="a-car-cell">
                         {c.photo ? <img src={c.photo} alt="" /> : <span className="a-car-noimg" title="Нет фото"><Icon name="car" size={18} /></span>}
-                        <span><b>{c.title}</b><small>{c.year}{c.trim && ` · ${c.trim}`} · фото: {c.photos_count}</small>
+                        <span><b>{c.title}</b>{c.photos_count ? <small>Фото: {c.photos_count}</small> : <small className="a-dot-note">Нет фото</small>}
                           <span className="a-tags">{c.is_taxi && <Badge tone="gold">Такси</Badge>}{c.is_new && <Badge tone="blue">Новый</Badge>}</span>
                         </span>
                       </div>
                     </td>
-                    <td className="a-strong a-nowrap">{usd(c.price_usd)}</td>
-                    <td><Badge status={c.status}>{c.status_label}</Badge></td>
-                    <td>
+                    <td className="a-strong a-nowrap" data-l="Цена"><span>{usd(c.price_usd)}</span></td>
+                    <td data-l="Статус" onClick={(e) => e.stopPropagation()}>
+                      <select className={`a-status tone-${STATUS_TONE[c.status] ?? 'gray'}`} value={c.status} onChange={(e) => setStatus(c, e.target.value)} aria-label="Статус автомобиля">
+                        {CAR_STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                      </select>
+                    </td>
+                    <td data-l="На сайте">
                       <button className={`a-pub ${c.publish_state}`} onClick={(e) => quickPublish(c, e)} title={c.publish_state === 'published' ? 'Скрыть с сайта' : 'Опубликовать'}>
                         <span className="a-switch" />{c.publish_label}
                       </button>
                     </td>
-                    <td className="a-nowrap">{d(c.updated_at)}</td>
+                    <td className="a-nowrap" data-l="Изменён"><span>{d(c.updated_at)}</span></td>
                   </tr>
                 ))}
               </tbody>

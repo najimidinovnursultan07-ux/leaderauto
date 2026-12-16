@@ -40,7 +40,16 @@ export async function panel<T = unknown>(path: string, opts: Opts = {}): Promise
   if (opts.body instanceof FormData) body = opts.body
   else if (opts.body !== undefined) { body = JSON.stringify(opts.body); headers['Content-Type'] = 'application/json' }
   const url = path.startsWith('/') ? path : `/api/panel/${path}`
-  const res = await fetch(url, { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body })
+  const method = opts.method ?? (body ? 'POST' : 'GET')
+  let res: Response | null = null
+  // Чтение повторяем: сервер может «просыпаться» после простоя. Сохранение не повторяем, чтобы не создать дубль.
+  for (let attempt = 0; attempt < (method === 'GET' ? 4 : 1); attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 1500 * attempt))
+    res = await fetch(url, { method, headers, body }).catch(() => null)
+    if (res && res.status < 500) break
+  }
+  if (!res) throw new PanelError(0, { detail: 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.' })
+  if (res.status >= 500) throw new PanelError(res.status, { detail: 'Сервер не ответил. Попробуйте ещё раз через минуту.' })
   if (res.status === 401) setStaffToken(null)
   if (res.status === 204) return undefined as T
   const data = await res.json().catch(() => ({}))
@@ -102,6 +111,14 @@ export function toForm(values: Record<string, unknown>) {
   return f
 }
 
+/** Сколько полных дней заявка без движения. */
+export const idleDays = (s: string) => Math.floor((Date.now() - new Date(s).getTime()) / 86_400_000)
+export function plural(n: number, one: string, few: string, many: string) {
+  const a = n % 10, b = n % 100
+  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many
+}
+export const waLink = (phone: string) => `https://wa.me/${phone.replace(/\D/g, '')}`
+
 export const usd = (n: number | null | undefined) => (n == null ? '—' : '$' + n.toLocaleString('ru-RU'))
 export const dt = (s: string | null | undefined) =>
   s ? new Date(s).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
@@ -109,6 +126,7 @@ export const d = (s: string | null | undefined) => (s ? new Date(s).toLocaleDate
 
 export type Role = 'admin' | 'content' | 'manager'
 export type Me = { id: number; username: string; full_name: string; role: Role; role_label: string; roles: Role[] }
+export type Pulse = { by_status: Record<string, number>; attention: number; last_id: number }
 export type PageOf<T> = { count: number; next: string | null; previous: string | null; results: T[] }
 
 export const STATUS_TONE: Record<string, string> = {

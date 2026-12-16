@@ -20,6 +20,7 @@ urlpatterns = [
     path("login/", v.LoginView.as_view()),
     path("logout/", v.LogoutView.as_view()),
     path("me/", v.MeView.as_view()),
+    path("pulse/", v.PulseView.as_view()),
     path("dashboard/", v.DashboardView.as_view()),
     path("salon/", v.SalonView.as_view()),
     path("murabaha-settings/", v.MurabahaSettingsView.as_view()),
