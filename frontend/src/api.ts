@@ -84,10 +84,26 @@ export type CarDetail = CarCard & {
 
 export type Page<T> = { count: number; next: string | null; previous: string | null; results: T[] }
 
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Сервер может «просыпаться» после простоя: при сбое сети или ошибке 5xx пробуем ещё несколько раз. */
 async function get<T>(path: string): Promise<T> {
-  const res = await fetch(`/api/${path}`)
-  if (!res.ok) throw new Error(`API ${res.status}: ${path}`)
-  return res.json()
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`/api/${path}`).catch(() => null)
+    if (res?.ok) return res.json()
+    if ((res && res.status < 500) || attempt >= 3) throw new Error(`API ${res?.status ?? 'network'}: ${path}`)
+    await wait(1500 * (attempt + 1))
+  }
+}
+
+/** Последний удачный ответ — чтобы повторный визит открывался сразу, а свежие данные приходили следом. */
+const CACHE = 'la_cache:'
+export function cached<T>(key: string): T | null {
+  try { return JSON.parse(localStorage.getItem(CACHE + key) ?? 'null') } catch { return null }
+}
+export function remember<T>(key: string, value: T): T {
+  try { localStorage.setItem(CACHE + key, JSON.stringify(value)) } catch { /* хранилище недоступно */ }
+  return value
 }
 
 export const api = {

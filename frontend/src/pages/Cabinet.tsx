@@ -50,12 +50,12 @@ const initials = (title: string) => title.split(/\s+/).slice(0, 2).map((w) => w[
 const firstName = (full: string) => { const p = full.trim().split(/\s+/); return p.length > 1 ? p[1] : p[0] }
 const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер' }
 
-function useLoginGuard() {
+export function useLoginGuard() {
   const token = useToken()
   return token ? null : <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />
 }
 
-function TopBar({ back }: { back?: ReactNode }) {
+export function TopBar({ back }: { back?: ReactNode }) {
   const logout = async () => {
     await authFetch('auth/logout/', { method: 'POST' }).catch(() => {})
     setToken(null)
@@ -65,6 +65,8 @@ function TopBar({ back }: { back?: ReactNode }) {
       {back ?? <Link to="/" className="cab-logo"><img src="/logo.png" alt="" /><span>Leader Auto</span></Link>}
       <nav>
         <Link to="/#catalog" className="cab-ghost">Каталог</Link>
+        <Link to="/cabinet" className="cab-ghost">Заявки</Link>
+        <Link to="/profile" className="cab-ghost">Профиль</Link>
         <button className="cab-ghost" onClick={logout}>Выйти</button>
       </nav>
     </div>

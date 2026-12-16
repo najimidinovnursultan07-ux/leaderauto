@@ -16,6 +16,17 @@ export function waUrl(s: Salon, text?: string) {
 
 export const telUrl = (phone: string) => `tel:${phone.replace(/\s/g, '')}`
 
+/** «Ежедневно 9:00–19:00» → открыт ли салон сейчас (время Бишкека). Другой формат — не показываем. */
+function openState(hours: string): { open: boolean; text: string } | null {
+  const m = hours.match(/^\s*ежедневно[^\d]*(\d{1,2}):(\d{2})\s*[–—-]\s*(\d{1,2}):(\d{2})\s*$/i)
+  if (!m) return null
+  const from = +m[1] * 60 + +m[2], to = +m[3] * 60 + +m[4]
+  if (from >= to) return null
+  const now = new Date(Date.now() + 6 * 3600_000)
+  const cur = now.getUTCHours() * 60 + now.getUTCMinutes()
+  return cur >= from && cur < to ? { open: true, text: `Открыто до ${m[3]}:${m[4]}` } : { open: false, text: `Закрыто, откроемся в ${m[1]}:${m[2]}` }
+}
+
 function plural(n: number, one: string, few: string, many: string) {
   const m10 = n % 10, m100 = n % 100
   if (m10 === 1 && m100 !== 11) return one
@@ -52,6 +63,7 @@ export default function SalonHeader({ salon }: { salon: Salon }) {
   const logoSrc = logoFailed ? null : salon.logo || '/logo.png'
   const { cars_total, brands_total, new_total } = salon.stats
   const highlights = salon.highlights.split(',').map((s) => s.trim()).filter(Boolean)
+  const hours = openState(salon.work_hours)
   const initials = salon.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
 
   const share = async () => {
@@ -89,6 +101,7 @@ export default function SalonHeader({ salon }: { salon: Salon }) {
               <ul className="profile-meta">
                 {salon.address && <li><PinIcon size={16} /> {salon.address}</li>}
                 {salon.work_hours && <li><ClockIcon size={16} /> {salon.work_hours}</li>}
+                {hours && <li className={`open-now ${hours.open ? 'on' : ''}`}><i />{hours.text}</li>}
               </ul>
               {highlights.length > 0 && (
                 <ul className="profile-highlights">

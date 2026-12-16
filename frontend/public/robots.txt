@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /admin
+Disallow: /cabinet
+Disallow: /profile
+Disallow: /apply
