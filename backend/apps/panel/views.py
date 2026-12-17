@@ -115,8 +115,6 @@ def site_todo(is_admin: bool) -> list[str]:
     """Чего не хватает сайту — подсказки на сводке панели."""
     p = SalonProfile.get()
     todo = []
-    if is_admin and os.getenv("SMS_BACKEND", "console") == "console":
-        todo.append("sms")
     if not any(ch.isdigit() for ch in p.address):
         todo.append("address")
     if not p.gis_url:
@@ -421,6 +419,24 @@ class ClientViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Upd
         if m:
             qs = qs.filter(applications__manager=m).distinct()
         return qs
+
+    @action(detail=True, methods=["post"], url_path="set-password")
+    def set_password(self, request, pk=None):
+        """Новый пароль клиенту: забыл свой или заходил ещё по SMS. Показывается менеджеру один раз."""
+        client = self.get_object()
+        user = client.user or User.objects.filter(username=client.phone).first()
+        if user and user.is_staff:
+            return Response({"detail": "Это учётная запись сотрудника"}, status=400)
+        if not user:
+            user = User.objects.create(username=client.phone)
+        password = svc.temporary_password()
+        user.set_password(password)
+        user.save()
+        Token.objects.filter(user=user).delete()  # старые входы больше не действуют
+        if client.user_id != user.pk:
+            client.user = user
+            client.save(update_fields=["user"])
+        return Response({"password": password, "phone": client.phone})
 
 
 # ---------- Настройки мурабахи, документы, сотрудники ----------

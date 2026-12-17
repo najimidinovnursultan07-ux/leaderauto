@@ -218,22 +218,3 @@ class StatusHistory(models.Model):
         verbose_name = "Смена статуса"
         verbose_name_plural = "История статусов"
         ordering = ["-at"]
-
-
-class OtpCode(models.Model):
-    """Одноразовый код для входа и подтверждения договора. Храним только хеш."""
-
-    class Purpose(models.TextChoices):
-        LOGIN = "login", "Вход"
-        CONTRACT = "contract", "Подтверждение договора"
-
-    phone = models.CharField(max_length=32, db_index=True)
-    purpose = models.CharField(max_length=10, choices=Purpose.choices, default=Purpose.LOGIN)
-    code_hash = models.CharField(max_length=128)
-    attempts = models.PositiveSmallIntegerField(default=0)
-    used = models.BooleanField(default=False)
-    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
-
-    class Meta:
-        verbose_name = "Код подтверждения"
-        verbose_name_plural = "Коды подтверждения"

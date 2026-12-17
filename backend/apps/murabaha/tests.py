@@ -1,5 +1,3 @@
-import os
-import re
 import shutil
 import tempfile
 from unittest import mock
@@ -12,7 +10,7 @@ from rest_framework.test import APIClient
 from apps.cars.models import Brand, Car, CarModel
 
 from . import services as svc
-from .models import Application, ApplicationDocument, Manager, MurabahaSettings, OtpCode, RequiredDocType
+from .models import Application, ApplicationDocument, Manager, MurabahaSettings, RequiredDocType
 
 S = Application.Status
 TMP = tempfile.mkdtemp()
@@ -49,10 +47,9 @@ class MurabahaFlowTest(TestCase):
             p_ = mock.patch.object(field, "storage", tmp_storage)
             p_.start()
             self.addCleanup(p_.stop)
-        self.sms = []
-        p = mock.patch.object(svc, "send_sms", side_effect=lambda phone, text: self.sms.append((phone, text)))
-        p.start()
-        self.addCleanup(p.stop)
+        from django.core.cache import cache
+
+        cache.clear()  # счётчик неверных паролей
         b = Brand.objects.create(name="BYD")
         m = CarModel.objects.create(brand=b, name="Song Plus")
         self.car = Car.objects.create(brand=b, model=m, year=2024, price_usd=24000, publish_state="published")
@@ -63,13 +60,14 @@ class MurabahaFlowTest(TestCase):
         MurabahaSettings.get()
         self.api = APIClient()
 
-    def last_code(self):
-        return re.search(r"\b(\d{6})\b", self.sms[-1][1]).group(1)
+    PASSWORD = "секрет123"
+
+    def post(self, url, data):
+        return self.api.post(url, data, format="json")
 
     def login(self):
-        r = self.api.post("/api/auth/otp/send/", {"phone": self.PHONE}, format="json")
-        self.assertEqual(r.status_code, 200, r.data)
-        r = self.api.post("/api/auth/otp/verify/", {"phone": self.PHONE, "code": self.last_code()}, format="json")
+        self.assertEqual(self.post("/api/auth/check/", {"phone": self.PHONE}).data["state"], "register")
+        r = self.post("/api/auth/register/", {"phone": self.PHONE, "password": self.PASSWORD})
         self.assertEqual(r.status_code, 200, r.data)
         self.api.credentials(HTTP_AUTHORIZATION="Token " + r.data["token"])
 
@@ -121,26 +119,57 @@ class MurabahaFlowTest(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertTrue(b"".join(r.streaming_content).startswith(b"%PDF"))
 
-        # подтверждение договора кодом
-        self.api.post(f"/api/applications/{app.pk}/contract/send-code/")
-        bad = self.api.post(f"/api/applications/{app.pk}/contract/confirm/", {"code": "000000", "agree": True}, format="json")
+        # подтверждение договора галочкой: без неё нельзя
+        bad = self.api.post(f"/api/applications/{app.pk}/contract/confirm/", {"agree": False}, format="json")
         self.assertEqual(bad.status_code, 400)
-        r = self.api.post(f"/api/applications/{app.pk}/contract/confirm/", {"code": self.last_code(), "agree": True}, format="json")
+        r = self.api.post(f"/api/applications/{app.pk}/contract/confirm/", {"agree": True}, format="json")
         self.assertEqual(r.status_code, 200, r.data)
         app.refresh_from_db()
         self.assertEqual(app.status, S.READY)
         self.assertIsNotNone(app.contract.confirmed_at)
-        self.assertIn("офисе", self.sms[-1][1])
 
-    def test_otp_wrong_code_and_rate_limit(self):
-        self.api.post("/api/auth/otp/send/", {"phone": self.PHONE}, format="json")
-        r = self.api.post("/api/auth/otp/verify/", {"phone": self.PHONE, "code": "111111"}, format="json")
+    def test_password_login(self):
+        self.login()
+        anon = APIClient()
+        r = anon.post("/api/auth/check/", {"phone": "+996 555 123 456"}, format="json")
+        self.assertEqual(r.data["state"], "login")
+        # повторно зарегистрировать номер нельзя
+        self.assertEqual(anon.post("/api/auth/register/", {"phone": self.PHONE, "password": "другой123"}, format="json").status_code, 400)
+        self.assertEqual(anon.post("/api/auth/login/", {"phone": self.PHONE, "password": "неверный"}, format="json").status_code, 400)
+        r = anon.post("/api/auth/login/", {"phone": self.PHONE, "password": self.PASSWORD}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        # короткий пароль новому номеру не подойдёт
+        self.assertEqual(anon.post("/api/auth/register/", {"phone": "0700111222", "password": "123"}, format="json").status_code, 400)
+
+    def test_wrong_passwords_lock_the_number(self):
+        self.login()
+        anon = APIClient()
+        for _ in range(svc.LOGIN_FAILS_LIMIT):
+            anon.post("/api/auth/login/", {"phone": self.PHONE, "password": "неверный"}, format="json")
+        r = anon.post("/api/auth/login/", {"phone": self.PHONE, "password": self.PASSWORD}, format="json")
         self.assertEqual(r.status_code, 400)
-        r = self.api.post("/api/auth/otp/send/", {"phone": self.PHONE}, format="json")
-        self.assertEqual(r.status_code, 400)  # повтор раньше чем через минуту
+        self.assertIn("Слишком много", r.data["detail"])
+
+    def test_change_password(self):
+        self.login()
+        self.assertEqual(self.post("/api/me/password/", {"old_password": "неверный", "new_password": "новый123"}).status_code, 400)
+        r = self.post("/api/me/password/", {"old_password": self.PASSWORD, "new_password": "новый123"})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(self.api.get("/api/me/").status_code, 401)  # старый вход закрыт
+        self.assertEqual(APIClient().post("/api/auth/login/", {"phone": self.PHONE, "password": "новый123"}, format="json").status_code, 200)
+
+    def test_client_from_sms_times_cannot_take_number(self):
+        """Клиент с заявками, но без пароля: придумать пароль сам не может, только через менеджера."""
+        from .models import Client
+
+        Client.objects.create(full_name="Старый Клиент", phone="+996700999888")
+        User.objects.create_user("+996700999888")  # без пароля, как заходили по SMS
+        anon = APIClient()
+        self.assertEqual(anon.post("/api/auth/check/", {"phone": "0700999888"}, format="json").data["state"], "ask_manager")
+        self.assertEqual(anon.post("/api/auth/register/", {"phone": "0700999888", "password": "хакер123"}, format="json").status_code, 400)
 
     def test_bad_phone_and_low_down_payment(self):
-        r = self.api.post("/api/auth/otp/send/", {"phone": "123"}, format="json")
+        r = self.api.post("/api/auth/check/", {"phone": "123"}, format="json")
         self.assertEqual(r.status_code, 400)
         self.login()
         self.api.put("/api/me/", {"full_name": "Асанов Бакыт"}, format="json")
@@ -179,57 +208,3 @@ class MurabahaFlowTest(TestCase):
         app.refresh_from_db()
         self.assertEqual(doc.status, "rejected")
         self.assertEqual(app.status, S.COLLECTING)
-
-
-class NikitaSmsTest(TestCase):
-    """Отправка через smspro.nikita.kg — HTTP подменён."""
-
-    ENV = {"SMS_BACKEND": "nikita", "NIKITA_LOGIN": "lg", "NIKITA_PASSWORD": "p<w&d", "NIKITA_SENDER": "LeaderAuto"}
-
-    def _resp(self, status):
-        r = mock.MagicMock()
-        r.__enter__.return_value.read.return_value = (
-            f'<?xml version="1.0" encoding="UTF-8"?><response><id>x</id><status>{status}</status>'
-            "<phones>1</phones><smscnt>1</smscnt></response>"
-        ).encode()
-        return r
-
-    def test_sends_xml_and_accepts_ok(self):
-        with mock.patch.dict(os.environ, self.ENV), mock.patch("urllib.request.urlopen", return_value=self._resp(0)) as op:
-            svc.send_sms("+996700123456", "Код <1>")
-        body = op.call_args[0][0].data.decode()
-        self.assertIn("<phone>996700123456</phone>", body)
-        self.assertIn("<pwd>p&lt;w&amp;d</pwd>", body)
-        self.assertIn("<text>Код &lt;1&gt;</text>", body)
-        self.assertNotIn("<test>", body)
-
-    def test_error_status_raises(self):
-        with mock.patch.dict(os.environ, self.ENV), mock.patch("urllib.request.urlopen", return_value=self._resp(4)):
-            with self.assertRaisesMessage(svc.SmsError, "недостаточно средств"):
-                svc.send_sms("+996700123456", "x")
-
-    def test_timeout_status_retried_with_same_id(self):
-        with mock.patch.dict(os.environ, self.ENV), mock.patch("time.sleep"), mock.patch(
-            "urllib.request.urlopen", side_effect=[self._resp(9), self._resp(0)]
-        ) as op:
-            svc.send_sms("+996700123456", "x")
-        ids = [re.search(r"<id>(\w+)</id>", c[0][0].data.decode()).group(1) for c in op.call_args_list]
-        self.assertEqual(len(ids), 2)
-        self.assertEqual(ids[0], ids[1])
-
-    def test_missing_settings(self):
-        with mock.patch.dict(os.environ, {"SMS_BACKEND": "nikita", "NIKITA_LOGIN": ""}):
-            with self.assertRaises(svc.SmsError):
-                svc.send_sms("+996700123456", "x")
-
-    def test_otp_send_failure_is_user_error_and_not_counted(self):
-        with mock.patch.object(svc, "send_sms", side_effect=svc.SmsError("down")):
-            with self.assertRaises(svc.OtpError):
-                svc.issue_otp("+996700123456", OtpCode.Purpose.LOGIN)
-        self.assertFalse(OtpCode.objects.exists())
-
-    def test_texts_fit_one_sms(self):
-        for p in OtpCode.Purpose:
-            self.assertLessEqual(len(svc.otp_text("123456", p)), 70)
-        for tpl in svc.CLIENT_MESSAGES.values():
-            self.assertLessEqual(len(tpl.format(id=999999)), 70)

@@ -1,4 +1,4 @@
-"""API личного кабинета клиента: вход по SMS-коду, заявки, документы, договор."""
+"""API личного кабинета клиента: вход по номеру и паролю, заявки, документы, договор."""
 
 import mimetypes
 from pathlib import Path
@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 from apps.cars.api import public_cars
 
 from . import services as svc
-from .models import Application, ApplicationDocument, Client, MurabahaSettings, OtpCode, RequiredDocType
+from .models import Application, ApplicationDocument, Client, MurabahaSettings, RequiredDocType
 
 S = Application.Status
 OPEN_STATUSES = [S.NEW, S.ASSIGNED, S.COLLECTING, S.REVIEW, S.APPROVED, S.CONTRACT, S.CONFIRMED, S.READY]
@@ -26,8 +26,8 @@ MAX_UPLOAD = 10 * 1024 * 1024
 ALLOWED_EXT = {".pdf", ".jpg", ".jpeg", ".png", ".heic", ".webp"}
 
 
-class OtpThrottle(AnonRateThrottle):
-    rate = "20/hour"
+class AuthThrottle(AnonRateThrottle):
+    rate = "30/hour"
 
 
 def client_of(request) -> Client:
@@ -40,42 +40,68 @@ def client_of(request) -> Client:
 # ---------- Вход ----------
 
 
-class OtpSendView(APIView):
+class PublicAuthView(APIView):
     permission_classes = [permissions.AllowAny]
-    throttle_classes = [OtpThrottle]
+    throttle_classes = [AuthThrottle]
     authentication_classes = []  # публичный шаг входа: чужая сессия (Django-админка) не должна требовать CSRF
+
+
+class AuthCheckView(PublicAuthView):
+    """Первый шаг: по номеру решаем — спросить пароль или предложить его придумать."""
 
     def post(self, request):
         try:
             phone = svc.normalize_phone(request.data.get("phone", ""))
-            svc.issue_otp(phone)
-        except (svc.PhoneError, svc.OtpError) as e:
+        except svc.PhoneError as e:
             return Response({"detail": str(e)}, status=400)
-        return Response({"phone": phone})
+        return Response({"phone": phone, "state": svc.login_state(phone)})
 
 
-class OtpVerifyView(APIView):
-    permission_classes = [permissions.AllowAny]
-    throttle_classes = [OtpThrottle]
-    authentication_classes = []  # публичный шаг входа: чужая сессия (Django-админка) не должна требовать CSRF
+def signed_in(user, phone):
+    client = Client.objects.filter(phone=phone).first()
+    if client and client.user_id != user.pk:
+        client.user = user
+        client.save(update_fields=["user"])
+    token, _ = Token.objects.get_or_create(user=user)
+    return Response({"token": token.key, "profile": ProfileSerializer(client).data if client else None, "phone": phone})
 
+
+class LoginView(PublicAuthView):
     def post(self, request):
         try:
             phone = svc.normalize_phone(request.data.get("phone", ""))
-            svc.check_otp(phone, request.data.get("code", ""))
-        except (svc.PhoneError, svc.OtpError) as e:
+            user = svc.login_with_password(phone, request.data.get("password", ""))
+        except (svc.PhoneError, svc.AuthError) as e:
             return Response({"detail": str(e)}, status=400)
-        with transaction.atomic():
-            user, created = User.objects.get_or_create(username=phone)
-            if created:
-                user.set_unusable_password()
-                user.save()
-            client = Client.objects.filter(phone=phone).first()
-            if client and client.user_id != user.pk:
-                client.user = user
-                client.save(update_fields=["user"])
-        token, _ = Token.objects.get_or_create(user=user)
-        return Response({"token": token.key, "profile": ProfileSerializer(client).data if client else None, "phone": phone})
+        return signed_in(user, phone)
+
+
+class RegisterView(PublicAuthView):
+    def post(self, request):
+        try:
+            phone = svc.normalize_phone(request.data.get("phone", ""))
+            user = svc.register_with_password(phone, request.data.get("password", ""))
+        except (svc.PhoneError, svc.AuthError) as e:
+            return Response({"detail": str(e)}, status=400)
+        return signed_in(user, phone)
+
+
+class PasswordView(APIView):
+    """Смена пароля в профиле: нужен текущий."""
+
+    def post(self, request):
+        user = request.user
+        if not user.check_password(request.data.get("old_password", "")):
+            return Response({"detail": "Текущий пароль указан неверно"}, status=400)
+        try:
+            svc.check_password_rules(request.data.get("new_password", ""))
+        except svc.AuthError as e:
+            return Response({"detail": str(e)}, status=400)
+        user.set_password(request.data["new_password"])
+        user.save()
+        # Выйти на других устройствах: старый токен удаляем, выдаём новый
+        Token.objects.filter(user=user).delete()
+        return Response({"token": Token.objects.create(user=user).key})
 
 
 class LogoutView(APIView):
@@ -328,18 +354,6 @@ class CancelView(APIView):
         return Response({"status": app.status})
 
 
-class ContractCodeView(APIView):
-    def post(self, request, pk):
-        app = own_app(request, pk)
-        if app.status != S.CONTRACT:
-            return Response({"detail": "Договор ещё не готов"}, status=400)
-        try:
-            svc.issue_otp(app.client.phone, OtpCode.Purpose.CONTRACT)
-        except svc.OtpError as e:
-            return Response({"detail": str(e)}, status=400)
-        return Response({"sent": True})
-
-
 class ContractConfirmView(APIView):
     def post(self, request, pk):
         app = own_app(request, pk)
@@ -347,10 +361,6 @@ class ContractConfirmView(APIView):
             return Response({"detail": "Договор ещё не готов"}, status=400)
         if not request.data.get("agree"):
             return Response({"detail": "Отметьте, что ознакомились с договором"}, status=400)
-        try:
-            svc.check_otp(app.client.phone, request.data.get("code", ""), OtpCode.Purpose.CONTRACT)
-        except svc.OtpError as e:
-            return Response({"detail": str(e)}, status=400)
         ip = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip() or request.META.get("REMOTE_ADDR")
         svc.confirm_contract(app, ip)
         return Response({"status": app.status})

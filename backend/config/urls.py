@@ -18,8 +18,10 @@ api = [
     path("murabaha/config/", MurabahaConfigView.as_view()),
     path("murabaha/calculate/", MurabahaCalculateView.as_view()),
     # Личный кабинет
-    path("auth/otp/send/", c.OtpSendView.as_view()),
-    path("auth/otp/verify/", c.OtpVerifyView.as_view()),
+    path("auth/check/", c.AuthCheckView.as_view()),
+    path("auth/login/", c.LoginView.as_view()),
+    path("auth/register/", c.RegisterView.as_view()),
+    path("me/password/", c.PasswordView.as_view()),
     path("auth/logout/", c.LogoutView.as_view()),
     path("me/", c.ProfileView.as_view()),
     path("applications/", c.ApplicationsView.as_view()),
@@ -28,7 +30,6 @@ api = [
     path("applications/<int:pk>/documents/<int:doc_id>/", c.DocumentDeleteView.as_view()),
     path("applications/<int:pk>/submit/", c.SubmitView.as_view()),
     path("applications/<int:pk>/cancel/", c.CancelView.as_view()),
-    path("applications/<int:pk>/contract/send-code/", c.ContractCodeView.as_view()),
     path("applications/<int:pk>/contract/confirm/", c.ContractConfirmView.as_view()),
     # Приватные файлы (владелец или сотрудник с доступом)
     path("files/document/<int:doc_id>/", c.DocumentFileView.as_view(), name="private-document"),

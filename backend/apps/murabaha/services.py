@@ -1,8 +1,6 @@
-"""Бизнес-логика мурабахи: коды подтверждения, статусы, договор, график, уведомления."""
+"""Бизнес-логика мурабахи: вход клиента, статусы, договор, график, уведомления менеджеру."""
 
 import calendar
-import hashlib
-import hmac
 import io
 import logging
 import os
@@ -17,7 +15,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from .models import Application, Contract, Manager, MurabahaSettings, OtpCode, PaymentSchedule, StatusHistory
+from .models import Application, Contract, Manager, MurabahaSettings, PaymentSchedule, StatusHistory
 
 log = logging.getLogger("murabaha")
 
@@ -42,84 +40,7 @@ def normalize_phone(raw: str) -> str:
     return "+" + digits
 
 
-# ---------- Отправка сообщений ----------
-
-
-class SmsError(RuntimeError):
-    pass
-
-
-NIKITA_URL = "https://smspro.nikita.kg/api/message"
-NIKITA_ERRORS = {
-    1: "ошибка формата запроса",
-    2: "неверный логин или пароль Nikita",
-    3: "IP-адрес сервера не разрешён в кабинете Nikita",
-    4: "недостаточно средств на счёте Nikita",
-    5: "имя отправителя не одобрено",
-    6: "сообщение заблокировано по стоп-словам",
-    7: "некорректный номер телефона",
-    9: "провайдер не успел обработать запрос",
-    10: "повтор id сообщения",
-}
-
-
-def _send_nikita(phone: str, text: str) -> None:
-    """SMS через smspro.nikita.kg (XML API).
-
-    Переменные окружения: NIKITA_LOGIN, NIKITA_PASSWORD, NIKITA_SENDER (одобренное имя отправителя),
-    NIKITA_TEST=true — сообщение проверяется провайдером, но не отправляется и не оплачивается.
-    """
-    import time
-    import urllib.request
-    from xml.etree import ElementTree as ET
-    from xml.sax.saxutils import escape
-
-    login, pwd, sender = (os.getenv(k, "") for k in ("NIKITA_LOGIN", "NIKITA_PASSWORD", "NIKITA_SENDER"))
-    if not (login and pwd and sender):
-        raise SmsError("SMS не настроены: задайте NIKITA_LOGIN, NIKITA_PASSWORD и NIKITA_SENDER")
-    test = os.getenv("NIKITA_TEST", "").lower() in ("1", "true", "yes")
-    digits = re.sub(r"\D", "", phone)
-    msg_id = secrets.token_hex(6)  # до 12 символов, только латиница и цифры; повтор — с тем же id
-    body = (
-        '<?xml version="1.0" encoding="utf-8"?><message>'
-        f"<login>{escape(login)}</login><pwd>{escape(pwd)}</pwd><id>{msg_id}</id>"
-        f"<sender>{escape(sender)}</sender><text>{escape(text)}</text>"
-        f"<phones><phone>{digits}</phone></phones>"
-        f"{'<test>1</test>' if test else ''}</message>"
-    ).encode("utf-8")
-
-    for attempt in range(2):
-        req = urllib.request.Request(NIKITA_URL, data=body, headers={"Content-Type": "application/xml; charset=utf-8"})
-        try:
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                raw = resp.read()
-            status = next((int(el.text) for el in ET.fromstring(raw).iter() if el.tag.split("}")[-1] == "status"), -1)
-        except (OSError, ValueError, ET.ParseError) as e:
-            raise SmsError(f"Nikita недоступна: {e}") from e
-        if status == 0 or (status == 11 and test):
-            log.info("SMS Nikita → %s принято (id %s%s)", phone, msg_id, ", тест" if test else "")
-            return
-        if status == 9 and attempt == 0:
-            time.sleep(6)
-            continue
-        raise SmsError(f"Nikita: {NIKITA_ERRORS.get(status, f'статус {status}')}")
-
-
-def send_sms(phone: str, text: str) -> None:
-    """Отправка SMS клиенту. Ошибка — SmsError.
-
-    SMS_BACKEND=console — текст печатается в журнал сервера (разработка);
-    SMS_BACKEND=nikita — smspro.nikita.kg.
-    """
-    backend = os.getenv("SMS_BACKEND", "console")
-    if backend == "console":
-        log.warning("[SMS → %s] %s", phone, text)
-        print(f"[SMS → {phone}] {text}", flush=True)
-        return
-    if backend == "nikita":
-        _send_nikita(phone, text)
-        return
-    raise SmsError(f"Неизвестный SMS_BACKEND: {backend}")
+# ---------- Уведомления менеджеру ----------
 
 
 def send_telegram(chat_id: str, text: str) -> None:
@@ -141,75 +62,72 @@ def send_telegram(chat_id: str, text: str) -> None:
         log.exception("Telegram notify failed")
 
 
-# ---------- Одноразовые коды ----------
+# ---------- Пароль клиента ----------
 
-OTP_TTL = timedelta(minutes=5)
-OTP_RESEND = timedelta(seconds=60)
-OTP_PER_HOUR = 5
-OTP_MAX_ATTEMPTS = 5
+LOGIN_FAILS_LIMIT = 10  # неверных паролей подряд на один номер
+LOGIN_LOCK = 30 * 60  # секунд блокировки
 
 
-class OtpError(ValueError):
+class AuthError(ValueError):
     pass
 
 
-def _hash(phone: str, code: str) -> str:
-    return hmac.new(settings.SECRET_KEY.encode(), f"{phone}:{code}".encode(), hashlib.sha256).hexdigest()
+def check_password_rules(password: str) -> None:
+    if len(password or "") < 6:
+        raise AuthError("Пароль — не короче 6 символов")
+    if password.isdigit() and len(set(password)) == 1:
+        raise AuthError("Слишком простой пароль")
 
 
-def issue_otp(phone: str, purpose=OtpCode.Purpose.LOGIN) -> None:
-    now = timezone.now()
-    recent = OtpCode.objects.filter(phone=phone, created_at__gte=now - timedelta(hours=1))
-    if recent.filter(purpose=purpose, created_at__gte=now - OTP_RESEND).exists():
-        raise OtpError("Код уже отправлен. Повторить можно через минуту.")
-    if recent.count() >= OTP_PER_HOUR:
-        raise OtpError("Слишком много попыток. Попробуйте через час.")
-    code = f"{secrets.randbelow(10**6):06d}"
-    otp = OtpCode.objects.create(phone=phone, purpose=purpose, code_hash=_hash(phone, code))
-    try:
-        send_sms(phone, otp_text(code, purpose))
-    except SmsError:
-        log.exception("OTP SMS failed")
-        otp.delete()  # не блокируем повторную попытку
-        raise OtpError("Не удалось отправить SMS. Попробуйте ещё раз через минуту или позвоните в салон.")
+def login_state(phone: str) -> str:
+    """login — пароль задан; register — номер новый; ask_manager — клиент из времён SMS, пароль выдаёт менеджер."""
+    from django.contrib.auth.models import User
+
+    from .models import Client
+
+    user = User.objects.filter(username=phone).first()
+    if user and user.password and user.has_usable_password():
+        return "login"
+    # У номера уже есть заявки: задать пароль сам не может — иначе чужой мог бы войти, назвав этот номер
+    if Client.objects.filter(phone=phone).exists():
+        return "ask_manager"
+    return "register"
 
 
-def otp_text(code: str, purpose) -> str:
-    """Не длиннее 70 символов — одно SMS на кириллице."""
-    if purpose == OtpCode.Purpose.LOGIN:
-        return f"LeaderAuto: код входа {code}. Никому не сообщайте его."
-    return f"LeaderAuto: код подписания договора {code}. Никому не сообщайте."
+def login_with_password(phone: str, password: str):
+    from django.contrib.auth import authenticate
+    from django.core.cache import cache
+
+    key = f"client-login-fails:{phone}"
+    if cache.get(key, 0) >= LOGIN_FAILS_LIMIT:
+        raise AuthError("Слишком много неверных попыток. Попробуйте через 30 минут или напишите менеджеру.")
+    user = authenticate(username=phone, password=password or "")
+    if not user or user.is_staff:
+        cache.set(key, cache.get(key, 0) + 1, LOGIN_LOCK)
+        raise AuthError("Неверный пароль")
+    cache.delete(key)
+    return user
 
 
-def check_otp(phone: str, code: str, purpose=OtpCode.Purpose.LOGIN) -> None:
-    otp = (
-        OtpCode.objects.filter(phone=phone, purpose=purpose, used=False, created_at__gte=timezone.now() - OTP_TTL)
-        .order_by("-created_at")
-        .first()
-    )
-    if not otp:
-        raise OtpError("Код устарел. Запросите новый.")
-    if otp.attempts >= OTP_MAX_ATTEMPTS:
-        raise OtpError("Превышено число попыток. Запросите новый код.")
-    if not hmac.compare_digest(otp.code_hash, _hash(phone, (code or "").strip())):
-        otp.attempts += 1
-        otp.save(update_fields=["attempts"])
-        raise OtpError("Неверный код.")
-    otp.used = True
-    otp.save(update_fields=["used"])
+def register_with_password(phone: str, password: str):
+    from django.contrib.auth.models import User
+
+    check_password_rules(password)
+    with transaction.atomic():
+        if login_state(phone) != "register":
+            raise AuthError("Этот номер уже зарегистрирован. Войдите по паролю.")
+        user, _ = User.objects.get_or_create(username=phone)
+        user.set_password(password)
+        user.save()
+    return user
+
+
+def temporary_password() -> str:
+    """Пароль, который менеджер диктует клиенту: 8 цифр, легко продиктовать по телефону."""
+    return f"{secrets.randbelow(10**8):08d}"
 
 
 # ---------- Статусы ----------
-
-# Каждый текст не длиннее 70 символов (одно SMS на кириллице) — проверяется тестом.
-CLIENT_MESSAGES = {
-    S.ASSIGNED: "LeaderAuto: заявка №{id} принята. Загрузите документы в кабинете.",
-    S.COLLECTING: "LeaderAuto: по заявке №{id} нужны документы. Откройте кабинет.",
-    S.APPROVED: "LeaderAuto: заявка №{id} одобрена! Скоро пришлём договор.",
-    S.REJECTED: "LeaderAuto: заявка №{id} отклонена. Менеджер свяжется с вами.",
-    S.CONTRACT: "LeaderAuto: договор по заявке №{id} готов. Подтвердите в кабинете.",
-    S.READY: "LeaderAuto: всё готово по заявке №{id}! Ждём вас в офисе для оплаты.",
-}
 
 
 def set_status(app: Application, status: str, by_user=None, comment: str = "", notify: bool = True) -> None:
@@ -221,12 +139,7 @@ def set_status(app: Application, status: str, by_user=None, comment: str = "", n
     StatusHistory.objects.create(application=app, from_status=old, to_status=status, by_user=by_user, comment=comment)
     if not notify:
         return
-    tpl = CLIENT_MESSAGES.get(status)
-    if tpl:
-        try:
-            send_sms(app.client.phone, tpl.format(id=app.pk))
-        except SmsError:  # уведомление не должно ломать работу с заявкой
-            log.exception("Status SMS failed")
+    # Клиент видит новый статус в личном кабинете; менеджеру — сообщение в Telegram
     if app.manager:
         send_telegram(
             app.manager.telegram_chat_id,
@@ -453,7 +366,7 @@ def confirm_contract(app: Application, ip: str | None) -> None:
     c.confirmed_at = timezone.now()
     c.confirm_ip = ip
     c.save(update_fields=["confirmed_at", "confirm_ip"])
-    set_status(app, S.CONFIRMED, notify=False, comment="Подтверждено клиентом по SMS-коду")
+    set_status(app, S.CONFIRMED, notify=False, comment="Клиент подтвердил ознакомление с договором в кабинете")
     set_status(app, S.READY)
 
 

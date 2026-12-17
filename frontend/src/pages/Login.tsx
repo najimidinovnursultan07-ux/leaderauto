@@ -3,11 +3,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, type Salon } from '../api'
 import { authFetch, setToken, useToken, type Profile } from '../auth'
 import { WhatsAppIcon } from '../components/Icons'
-import OtpInput from '../components/OtpInput'
 import './cabinet.css'
 import './login.css'
 
-type Step = 'phone' | 'code' | 'profile'
+type Step = 'phone' | 'login' | 'register' | 'ask_manager' | 'profile'
 
 /**
  * Девять цифр номера без кода страны: «+996» стоит рядом с полем.
@@ -21,35 +20,24 @@ function localDigits(raw: string) {
 }
 const pretty = (d: string) => [d.slice(0, 3), d.slice(3, 6), d.slice(6)].filter(Boolean).join(' ')
 
-const PENDING = 'la_login' // номер и время отправки: страница могла перезагрузиться, пока клиент читал SMS
-const RESEND = 60
-const readPending = () => {
-  try {
-    const p = JSON.parse(sessionStorage.getItem(PENDING) ?? 'null') as { digits: string; at: number } | null
-    return p && Date.now() - p.at < 5 * 60_000 ? p : null
-  } catch { return null }
-}
-const secondsLeft = (at: number) => Math.max(0, RESEND - Math.floor((Date.now() - at) / 1000))
 
-/** Вход по номеру телефона и SMS-коду. После входа — заполнение ФИО, если профиля ещё нет. */
+/** Вход по номеру телефона и паролю (новый номер — придумывает пароль). После входа — заполнение ФИО, если профиля ещё нет. */
 export default function Login() {
   const [params] = useSearchParams()
   const wanted = params.get('next') ?? ''
   const next = /^\/(?![/\\])/.test(wanted) ? wanted : '/cabinet' // только страницы этого сайта
   const navigate = useNavigate()
   const token = useToken()
-  const [step, setStep] = useState<Step>(() => (readPending() ? 'code' : 'phone'))
-  const [digits, setDigits] = useState(() => readPending()?.digits ?? '')
-  const [sentTo, setSentTo] = useState(() => readPending()?.digits ?? '')
-  const [attempt, setAttempt] = useState(0)
+  const [step, setStep] = useState<Step>('phone')
+  const [digits, setDigits] = useState('')
+  const [password, setPassword] = useState('')
+  const [show, setShow] = useState(false)
   const [salon, setSalon] = useState<Salon | null>(null)
   const phoneRef = useRef<HTMLInputElement>(null)
-  const [code, setCode] = useState('')
   const [name, setName] = useState('')
   const [inn, setInn] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [resendIn, setResendIn] = useState(() => { const p = readPending(); return p ? secondsLeft(p.at) : 0 })
   const phone = `+996 ${pretty(digits)}`
 
   useEffect(() => { document.title = 'Вход — LeaderAuto'; api.salon().then(setSalon).catch(() => {}) }, [])
@@ -62,39 +50,25 @@ export default function Login() {
     }).catch(() => {})
   }, [token, step, next, navigate])
 
-  useEffect(() => {
-    if (resendIn <= 0) return
-    const t = setTimeout(() => setResendIn((s) => s - 1), 1000)
-    return () => clearTimeout(t)
-  }, [resendIn])
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setError('')
     try { await fn() } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
 
-  const sendCode = () => run(async () => {
-    await authFetch('auth/otp/send/', { body: { phone } })
-    sessionStorage.setItem(PENDING, JSON.stringify({ digits, at: Date.now() }))
-    setSentTo(digits); setStep('code'); setCode(''); setResendIn(RESEND)
+  const checkPhone = () => run(async () => {
+    const d = await authFetch<{ state: Step }>('auth/check/', { body: { phone } })
+    setPassword(''); setStep(d.state)
   })
-  // Вернулись к номеру и не изменили его: код уже в пути, второй раз не отправляем
-  const submitPhone = () => {
-    if (digits === sentTo && resendIn > 0) { setError(''); setStep('code') } else sendCode()
-  }
-  const changePhone = () => { sessionStorage.removeItem(PENDING); setStep('phone'); setCode(''); setError('') }
-
-  const verify = (c = code) => run(async () => {
+  const changePhone = () => { setStep('phone'); setPassword(''); setError('') }
+  const enter = () => run(async () => {
     try {
-      const d = await authFetch<{ token: string; profile: Profile | null }>('auth/otp/verify/', { body: { phone, code: c } })
-      sessionStorage.removeItem(PENDING)
+      const d = await authFetch<{ token: string; profile: Profile | null }>(step === 'register' ? 'auth/register/' : 'auth/login/', { body: { phone, password } })
       setToken(d.token)
       if (d.profile) navigate(next, { replace: true }); else setStep('profile')
-    } catch (e) {
-      setCode(''); setAttempt((n) => n + 1) // поля очищаются, курсор снова в первом
-      throw e
-    }
+    } catch (e) { setPassword(''); throw e }
   })
+  const wa = (text: string) => salon?.whatsapp ? `https://wa.me/${salon.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(text)}` : ''
 
   const saveProfile = () => run(async () => {
     await authFetch('me/', { method: 'PUT', body: { full_name: name, inn } })
@@ -117,7 +91,7 @@ export default function Login() {
   const innOk = inn.length === 0 || inn.length === 14
   const lead = next.startsWith('/cabinet') || next.startsWith('/profile')
     ? 'Заявки, договор и график платежей — по номеру телефона.'
-    : 'Подтвердите номер телефона, и сразу продолжим оформление.'
+    : 'Войдите по номеру телефона, и сразу продолжим оформление.'
 
   return (
     <div className="cab lg-page">
@@ -132,7 +106,7 @@ export default function Login() {
         <div className="lg-card" key={step}>
 
           {step === 'phone' && (
-            <form onSubmit={(e) => { e.preventDefault(); submitPhone() }}>
+            <form onSubmit={(e) => { e.preventDefault(); checkPhone() }}>
               <h1>Вход в кабинет</h1>
               <p className="lg-lead">{lead}</p>
               <label className="lg-phone">
@@ -144,28 +118,38 @@ export default function Login() {
                 </div>
               </label>
               {error && <p className="error">{error}</p>}
-              <button className="btn btn-gold wide" disabled={busy || !phoneReady}>{busy ? 'Отправляем…' : 'Получить код по SMS'}</button>
-              <p className="lg-note">Пароль не нужен. Если вы у нас впервые, кабинет создастся сам.</p>
+              <button className="btn btn-gold wide" disabled={busy || !phoneReady}>{busy ? 'Проверяем…' : 'Продолжить'}</button>
+              <p className="lg-note">Если вы у нас впервые, придумаете пароль на следующем шаге.</p>
             </form>
           )}
 
-          {step === 'code' && (
-            <form onSubmit={(e) => { e.preventDefault(); verify() }}>
-              <h1>Введите код</h1>
-              <p className="lg-lead">Отправили на <b>{phone}</b><br /><button type="button" className="cab-link" onClick={changePhone}>Изменить номер</button></p>
-              <OtpInput key={attempt} value={code} onChange={setCode} onComplete={(v) => verify(v)} autoFocus disabled={busy} />
-              {error && <p className="error center-text">{error}</p>}
-              {busy && <p className="lg-note">Проверяем…</p>}
-              <button type="button" className="lg-resend" disabled={resendIn > 0 || busy} onClick={sendCode}>
-                {resendIn > 0 ? <>Новый код через <b>0:{String(resendIn).padStart(2, '0')}</b></> : 'Отправить код ещё раз'}
-              </button>
-              {salon?.whatsapp && (
-                <a className="lg-help" target="_blank" rel="noreferrer"
-                  href={`https://wa.me/${salon.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent('Здравствуйте! Не приходит код для входа в кабинет.')}`}>
-                  <WhatsAppIcon size={18} /> Код не пришёл? Напишите нам
+          {(step === 'login' || step === 'register') && (
+            <form onSubmit={(e) => { e.preventDefault(); enter() }}>
+              <h1>{step === 'login' ? 'Введите пароль' : 'Придумайте пароль'}</h1>
+              <p className="lg-lead"><b>{phone}</b><br /><button type="button" className="cab-link" onClick={changePhone}>Изменить номер</button></p>
+              <label className="lg-field"><span>{step === 'login' ? 'Пароль' : 'Пароль — не короче 6 символов'}</span>
+                <input type={show ? 'text' : 'password'} value={password} autoFocus onChange={(e) => { setPassword(e.target.value); setError('') }}
+                  autoComplete={step === 'login' ? 'current-password' : 'new-password'} />
+              </label>
+              <button type="button" className="cab-link" onClick={() => setShow((v) => !v)}>{show ? 'Скрыть пароль' : 'Показать пароль'}</button>
+              {error && <p className="error">{error}</p>}
+              <button className="btn btn-gold wide" disabled={busy || password.length < (step === 'register' ? 6 : 1)}>{busy ? 'Входим…' : step === 'login' ? 'Войти' : 'Создать кабинет'}</button>
+              {step === 'login' && salon?.whatsapp && (
+                <a className="lg-help" target="_blank" rel="noreferrer" href={wa(`Здравствуйте! Забыл пароль от кабинета, номер ${phone}.`)}>
+                  <WhatsAppIcon size={18} /> Забыли пароль? Напишите нам
                 </a>
               )}
             </form>
+          )}
+
+          {step === 'ask_manager' && (
+            <div className="lg-form">
+              <h1>Нужен пароль</h1>
+              <p className="lg-lead">По номеру <b>{phone}</b> уже есть заявка. Чтобы никто другой не вошёл в ваш кабинет, пароль выдаёт менеджер. Напишите нам, и он пришлёт его.</p>
+              {salon?.whatsapp && <a className="btn btn-green wide" target="_blank" rel="noreferrer" href={wa(`Здравствуйте! Прошу пароль для входа в кабинет, номер ${phone}.`)}><WhatsAppIcon /> Написать в WhatsApp</a>}
+              <button type="button" className="cab-link" onClick={() => setStep('login')}>У меня уже есть пароль</button>
+              <button type="button" className="cab-link" onClick={changePhone}>Изменить номер</button>
+            </div>
           )}
 
           {step === 'profile' && (

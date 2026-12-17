@@ -31,7 +31,7 @@ export function nextStep(status: string): { tone: Tone; title: string; text: str
     case 'approved':
       return { tone: 'ok', title: 'Заявка одобрена!', text: 'Готовим договор — пришлём SMS, когда он появится здесь.' }
     case 'contract':
-      return { tone: 'action', title: 'Подтвердите договор', text: 'Прочитайте договор и подтвердите его кодом из SMS.' }
+      return { tone: 'action', title: 'Подтвердите договор', text: 'Прочитайте договор и отметьте, что согласны с условиями.' }
     case 'confirmed':
       return { tone: 'wait', title: 'Договор подтверждён', text: 'Менеджер готовит сделку к оплате.' }
     case 'ready':
@@ -381,8 +381,6 @@ function ContractDoc({ text }: { text: string }) {
 
 function ContractBlock({ app, reload }: { app: AppDetail; reload: () => void }) {
   const [agree, setAgree] = useState(false)
-  const [codeSent, setCodeSent] = useState(false)
-  const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [full, setFull] = useState(false)
@@ -394,15 +392,14 @@ function ContractBlock({ app, reload }: { app: AppDetail; reload: () => void }) 
     setBusy(true); setError('')
     try { await fn() } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
-  const sendCode = () => run(async () => { await authFetch(`applications/${app.id}/contract/send-code/`, { method: 'POST' }); setCodeSent(true); setCode('') })
-  const confirm = (v = code) => run(async () => { await authFetch(`applications/${app.id}/contract/confirm/`, { body: { code: v, agree } }); reload() })
+  const confirm = () => run(async () => { await authFetch(`applications/${app.id}/contract/confirm/`, { body: { agree } }); reload() })
 
   return (
     <section className={`cab-panel ${needConfirm ? 'cab-focus cab-first' : ''}`} id="contract">
       <div className="cab-panel-head">
         <div>
           <h2>{needConfirm ? 'Подтвердите договор' : installments ? 'Договор мурабахи' : 'Договор купли-продажи'}</h2>
-          <p className="cab-sub">{c.confirmed_at ? `Подтверждён ${fmtDate(c.confirmed_at)}` : needConfirm ? 'Прочитайте условия и подтвердите кодом из SMS' : 'Текст и условия договора'}</p>
+          <p className="cab-sub">{c.confirmed_at ? `Подтверждён ${fmtDate(c.confirmed_at)}` : needConfirm ? 'Прочитайте условия и подтвердите' : 'Текст и условия договора'}</p>
         </div>
         {c.has_pdf && (
           <button className="cab-pdf" onClick={() => openPrivateFile(`files/contract/${app.id}/`)}>
@@ -422,23 +419,14 @@ function ContractBlock({ app, reload }: { app: AppDetail; reload: () => void }) 
       {needConfirm && (
         <div className="csign">
           <label className={`csign-agree ${agree ? 'on' : ''}`}>
-            <input type="checkbox" checked={agree} onChange={(e) => { setAgree(e.target.checked); if (!e.target.checked) setCodeSent(false) }} />
+            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
             <i aria-hidden>{agree ? '✓' : ''}</i>
             <span>Я прочитал(а) договор и согласен(на) с условиями</span>
           </label>
 
-          {!codeSent ? (
-            <button className="btn btn-gold wide" disabled={!agree || busy} onClick={sendCode}>
-              {busy ? 'Отправляем код…' : 'Подтвердить по SMS'}
-            </button>
-          ) : (
-            <form className="csign-code" onSubmit={(e) => { e.preventDefault(); confirm() }}>
-              <p>Код отправлен на ваш номер</p>
-              <OtpInput value={code} onChange={setCode} onComplete={(v) => confirm(v)} autoFocus disabled={busy} />
-              <button className="btn btn-gold wide" disabled={code.length !== 6 || busy}>{busy ? 'Проверяем…' : 'Подтвердить договор'}</button>
-              <button type="button" className="cab-link" disabled={busy} onClick={sendCode}>Отправить код ещё раз</button>
-            </form>
-          )}
+          <button className="btn btn-gold wide" disabled={!agree || busy} onClick={confirm}>
+            {busy ? 'Сохраняем…' : 'Подтвердить договор'}
+          </button>
           {error && <p className="error center-text">{error}</p>}
           <p className="csign-hint">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>

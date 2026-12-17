@@ -51,9 +51,6 @@ class PanelTest(TestCase):
             p = mock.patch.object(field, "storage", tmp)
             p.start()
             self.addCleanup(p.stop)
-        p = mock.patch.object(svc, "send_sms")
-        p.start()
-        self.addCleanup(p.stop)
 
         self.admin = User.objects.create_superuser("boss", password=PW)
         content = User.objects.create_user("content", password=PW, is_staff=True)
@@ -120,9 +117,19 @@ class PanelTest(TestCase):
         self.api.credentials()
         self.login("content")
         self.assertEqual(self.api.get("/api/panel/pulse/").data["attention"], 0)
-        self.assertNotIn("sms", self.api.get("/api/panel/dashboard/").data["site_todo"])  # только администратору
         self.api.credentials()
         self.assertEqual(self.api.get("/api/panel/pulse/").status_code, 401)
+
+    def test_manager_gives_client_a_password(self):
+        cl = self.app1.client
+        self.login("content")  # без доступа к заявкам — нельзя
+        self.assertEqual(self.api.post(f"/api/panel/clients/{cl.pk}/set-password/").status_code, 403)
+        self.api.credentials()
+        self.login("m1")
+        r = self.api.post(f"/api/panel/clients/{cl.pk}/set-password/")
+        self.assertEqual(r.status_code, 200, r.data)
+        r = APIClient().post("/api/auth/login/", {"phone": cl.phone, "password": r.data["password"]}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
 
     def test_cars_without_photo_filter(self):
         self.login("content")

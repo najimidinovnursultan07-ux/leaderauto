@@ -14,7 +14,7 @@ export default function Clients() {
 
   return (
     <>
-      <PageHead title="Клиенты" sub="Клиенты регистрируются сами — по номеру телефона и SMS-коду" />
+      <PageHead title="Клиенты" sub="Клиенты регистрируются сами — по номеру телефона и паролю" />
       <Card pad={false}>
         <div className="a-toolbar">
           <label className="a-search"><Icon name="search" size={18} /><input placeholder="Имя, телефон или ИНН" value={q} onChange={(e) => setQ(e.target.value)} /></label>
