@@ -134,6 +134,9 @@ export default function Login() {
               <button type="button" className="cab-link" onClick={() => setShow((v) => !v)}>{show ? 'Скрыть пароль' : 'Показать пароль'}</button>
               {error && <p className="error">{error}</p>}
               <button className="btn btn-gold wide" disabled={busy || password.length < (step === 'register' ? 6 : 1)}>{busy ? 'Входим…' : step === 'login' ? 'Войти' : 'Создать кабинет'}</button>
+              {step === 'register' && (
+                <button type="button" className="cab-link" onClick={() => { setPassword(''); setError(''); setStep('login') }}>У меня уже есть пароль</button>
+              )}
               {step === 'login' && salon?.whatsapp && (
                 <a className="lg-help" target="_blank" rel="noreferrer" href={wa(`Здравствуйте! Забыл пароль от кабинета, номер ${phone}.`)}>
                   <WhatsAppIcon size={18} /> Забыли пароль? Напишите нам
