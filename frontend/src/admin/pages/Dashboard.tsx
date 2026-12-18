@@ -26,7 +26,6 @@ function Kpi({ icon, label, value, to, tone = '' }: { icon: string; label: strin
 type Task = { key: string; icon: string; n?: number; title: string; text: string; to?: string; urgent?: boolean }
 
 const SITE: Record<string, Omit<Task, 'key'>> = {
-  sms: { icon: 'alert', title: 'Подключить SMS', text: 'Клиенты не получают коды входа. Нужны ключи Nikita в настройках Render', urgent: true },
   address: { icon: 'store', title: 'Указать точный адрес', text: 'Улица и дом салона для кнопки «Маршрут»', to: '/admin/salon' },
   gis: { icon: 'store', title: 'Добавить ссылку 2ГИС', text: 'Клиент откроет салон на карте в один клик', to: '/admin/salon' },
   social: { icon: 'user', title: 'Добавить Instagram или Telegram', text: 'Ссылки появятся в подвале сайта', to: '/admin/salon' },

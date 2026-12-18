@@ -158,12 +158,12 @@ class MurabahaFlowTest(TestCase):
         self.assertEqual(self.api.get("/api/me/").status_code, 401)  # старый вход закрыт
         self.assertEqual(APIClient().post("/api/auth/login/", {"phone": self.PHONE, "password": "новый123"}, format="json").status_code, 200)
 
-    def test_client_from_sms_times_cannot_take_number(self):
+    def test_client_without_password_cannot_take_number(self):
         """Клиент с заявками, но без пароля: придумать пароль сам не может, только через менеджера."""
         from .models import Client
 
         Client.objects.create(full_name="Старый Клиент", phone="+996700999888")
-        User.objects.create_user("+996700999888")  # без пароля, как заходили по SMS
+        User.objects.create_user("+996700999888")  # пользователь без пароля
         anon = APIClient()
         self.assertEqual(anon.post("/api/auth/check/", {"phone": "0700999888"}, format="json").data["state"], "ask_manager")
         self.assertEqual(anon.post("/api/auth/register/", {"phone": "0700999888", "password": "хакер123"}, format="json").status_code, 400)

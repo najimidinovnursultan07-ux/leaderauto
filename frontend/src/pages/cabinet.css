@@ -241,14 +241,6 @@ aside.cab-col { position: sticky; top: 16px; }
 .cab-cancel { background: none; border: 0; color: var(--muted); font-weight: 600; font-size: 14px; padding: 8px; justify-self: center; }
 .cab-cancel:hover { color: var(--red); }
 
-/* Ячейки кода из SMS */
-.otp { display: flex; gap: 8px; justify-content: center; }
-.otp-cell {
-  width: 52px; height: 62px; border-radius: 14px; border: 2px solid var(--line); background: #fff; text-align: center;
-  font: inherit; font-size: 26px; font-weight: 800; color: var(--ink); transition: border-color .15s, box-shadow .15s, transform .15s;
-}
-.otp-cell:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 4px rgba(201, 164, 92, .2); }
-.otp-cell.filled { border-color: var(--gold-dark); background: #fffaf0; animation: cab-pop .18s; }
 @keyframes cab-pop { 50% { transform: scale(1.08); } }
 
 @media (max-width: 560px) {
@@ -285,8 +277,6 @@ aside.cab-col { position: sticky; top: 16px; }
   .cab-doc { flex-wrap: wrap; }
   .cab-doc-actions { width: 100%; padding-left: 50px; }
   .cab-big { font-size: 34px; }
-  .otp { gap: 6px; }
-  .otp-cell { width: 44px; height: 54px; font-size: 22px; }
 }
 
 /* ---------- Профиль клиента ---------- */

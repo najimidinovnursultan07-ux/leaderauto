@@ -80,7 +80,7 @@ def check_password_rules(password: str) -> None:
 
 
 def login_state(phone: str) -> str:
-    """login — пароль задан; register — номер новый; ask_manager — клиент из времён SMS, пароль выдаёт менеджер."""
+    """login — пароль задан; register — номер новый; ask_manager — пароль выдаёт менеджер."""
     from django.contrib.auth.models import User
 
     from .models import Client

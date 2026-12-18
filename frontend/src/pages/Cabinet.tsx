@@ -3,7 +3,6 @@ import { Link, Navigate, NavLink, useLocation, useParams } from 'react-router-do
 import { api, usd, type Salon } from '../api'
 import { authFetch, openPrivateFile, useToken, type AppDetail, type AppListItem } from '../auth'
 import { PhoneIcon, PinIcon, WhatsAppIcon } from '../components/Icons'
-import OtpInput from '../components/OtpInput'
 import { routeUrl } from '../components/SalonHeader'
 import './cabinet.css'
 
@@ -27,9 +26,9 @@ export function nextStep(status: string): { tone: Tone; title: string; text: str
     case 'collecting':
       return { tone: 'action', title: 'Нужны документы', text: 'Менеджер попросил дозагрузить или заменить документы.' }
     case 'review':
-      return { tone: 'wait', title: 'Документы на проверке', text: 'Обычно это занимает 1–2 рабочих дня. Сообщим по SMS.' }
+      return { tone: 'wait', title: 'Документы на проверке', text: 'Обычно это занимает 1–2 рабочих дня. Статус можно проверить в кабинете.' }
     case 'approved':
-      return { tone: 'ok', title: 'Заявка одобрена!', text: 'Готовим договор — пришлём SMS, когда он появится здесь.' }
+      return { tone: 'ok', title: 'Заявка одобрена!', text: 'Готовим договор — он появится в вашем кабинете.' }
     case 'contract':
       return { tone: 'action', title: 'Подтвердите договор', text: 'Прочитайте договор и отметьте, что согласны с условиями.' }
     case 'confirmed':
@@ -156,7 +155,7 @@ export function CabinetList() {
             <p>{failed ? 'Не получилось загрузить заявки.'
               : apps === null ? 'Загружаем…'
               : waiting > 0 ? (waiting === active.length && waiting === 1 ? 'Заявка ждёт вашего действия.' : `Ждут вашего действия: ${waiting}`)
-              : active.length > 0 ? 'От вас сейчас ничего не нужно. О каждом шаге сообщим по SMS.'
+              : active.length > 0 ? 'От вас сейчас ничего не нужно. Статус заявки доступен в кабинете.'
               : 'Сейчас нет заявок в работе.'}</p>
           </div>
         </div>

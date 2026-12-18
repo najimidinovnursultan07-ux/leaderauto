@@ -59,7 +59,7 @@ export default function ApplicationView() {
   }
 
   const onAction = async (key: string) => {
-    if (key === 'reject') { setComment(''); setAsk({ action: key, title: 'Отклонить заявку', label: 'Причина отказа — клиент получит её в SMS', required: true }); return }
+    if (key === 'reject') { setComment(''); setAsk({ action: key, title: 'Отклонить заявку', label: 'Причина отказа', required: true }); return }
     if (key === 'request_docs') { setComment(''); setAsk({ action: key, title: 'Запросить документы', label: 'Что нужно донести или исправить (необязательно)', required: false }); return }
     if (key === 'generate_contract' && a.contract && !(await confirm('Договор уже сформирован. Сформировать заново? Клиенту нужно будет подтвердить его ещё раз.', 'Сформировать заново'))) return
     if (key === 'close' && !(await confirm(<>Клиент оплатил в офисе? Заявка будет закрыта, а <b>{a.car.title}</b> отмечен как проданный.</>, 'Да, оплачено'))) return
@@ -154,7 +154,7 @@ export default function ApplicationView() {
             <Card title="Договор" actions={a.contract.has_pdf && <button className="a-btn sm" onClick={() => openFile(a.contract!.file_path)}><Icon name="doc" size={16} /> Открыть PDF</button>}>
               <dl className="a-dl">
                 <dt>Сформирован</dt><dd>{dt(a.contract.generated_at)}</dd>
-                <dt>Подтверждён клиентом</dt><dd>{a.contract.confirmed_at ? <><Badge tone="green">по SMS-коду</Badge> {dt(a.contract.confirmed_at)}</> : <span className="a-muted">ожидаем подтверждения</span>}</dd>
+                <dt>Подтверждён клиентом</dt><dd>{a.contract.confirmed_at ? <><Badge tone="green">через кабинет</Badge> {dt(a.contract.confirmed_at)}</> : <span className="a-muted">ожидаем подтверждения</span>}</dd>
                 {a.contract.confirm_ip && <><dt>IP подтверждения</dt><dd>{a.contract.confirm_ip}</dd></>}
               </dl>
             </Card>

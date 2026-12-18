@@ -422,7 +422,7 @@ class ClientViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Upd
 
     @action(detail=True, methods=["post"], url_path="set-password")
     def set_password(self, request, pk=None):
-        """Новый пароль клиенту: забыл свой или заходил ещё по SMS. Показывается менеджеру один раз."""
+        """Новый пароль клиенту: забыли пароль или нужна первичная установка."""
         client = self.get_object()
         user = client.user or User.objects.filter(username=client.phone).first()
         if user and user.is_staff:
